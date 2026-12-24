@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>BlunderBuddy</title>
+<meta name="claude:search" content="BlunderBuddy ist eine Schachseite, die Partien von Chess.com oder aus PGN-Dateien mit Stockfish im Browser analysiert. Man gibt einen Spielernamen ein, klickt sich am Brett durch die Züge, sieht Fehler, Patzer, Eröffnung, Taktiken und ein Fazit und übt die eigenen Fehler. Beige Seite mit beigem Brett, Bewertungskurve und dunkelgrünen Akzenten. Auch: Game Review, Chess Analysis, Engine-Analyse.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>BlunderBuddy</h1>
+  <form id="player-form">
+    <label for="player">Chess.com-Spielername</label>
+    <input id="player" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Beliebiger Name">
+    <button class="main">Partien holen</button>
+    <button type="button" id="open-pgn">PGN einfügen</button>
+  </form>
+</header>
+
+<section id="import" hidden>
+  <div id="import-msg" role="status"></div>
+  <div id="pgn-box">
+    <label for="pgn">PGN-Text einer oder mehrerer Partien</label>
+    <textarea id="pgn" rows="5" spellcheck="false" placeholder='[Event "Live Chess"] …'></textarea>
+    <div class="row">
+      <button id="load-pgn" class="main">Text übernehmen</button>
+      <label class="btn" for="file">Datei auswählen</label><input id="file" type="file" multiple>
+      <button id="close-import">Schließen</button>
+    </div>
+  </div>
+</section>
+
+<main>
+  <section id="stage" aria-label="Brett">
+    <div class="pl" id="top"></div>
+    <div id="bwrap">
+      <div id="bar" role="img" aria-label="Bewertung"><i></i><b></b></div>
+      <div id="board"></div>
+    </div>
+    <div class="pl" id="bottom"></div>
+    <div id="nav">
+      <button data-go="start" aria-label="Zum Anfang">⏮&#xFE0E;</button><button data-go="prev" aria-label="Zug zurück">◀&#xFE0E;</button>
+      <button data-go="next" aria-label="Zug vor">▶&#xFE0E;</button><button data-go="end" aria-label="Zum Ende">⏭&#xFE0E;</button>
+      <button id="flip">Brett drehen</button>
+    </div>
+    <svg id="graph" role="img" aria-label="Verlauf der Gewinnchance"></svg>
+  </section>
+
+  <section id="side" aria-label="Analyse">
+    <div id="progress" role="status"></div>
+    <article id="say"></article>
+    <ol id="moves"></ol>
+    <div class="row end">
+      <button id="train" class="main">Fehler üben</button>
+      <label for="depth">Gründlichkeit</label>
+      <select id="depth"><option value="50000">Schnell</option><option value="150000">Normal</option><option value="600000">Gründlich</option></select>
+    </div>
+  </section>
+</main>
+
+<section id="verdict">
+  <h2>Fazit der Partie</h2>
+  <div id="scores"></div>
+  <ol id="lessons"></ol>
+</section>
+
+<section id="library">
+  <h2 id="lib-title">Deine Partien</h2>
+  <div id="trend"></div>
+  <div class="row" id="lib-tools"></div>
+  <ul id="games"></ul>
+</section>
+
+<footer>Analyse mit <a href="https://github.com/nmrugg/stockfish.js">Stockfish 19</a> (GPLv3), direkt auf deinem Gerät. Eröffnungsnamen von <a href="https://github.com/lichess-org/chess-openings">Lichess</a>, Regeln von <a href="https://github.com/jhlywa/chess.js">chess.js</a>, Figuren von Colin M. L. Burnett (GPLv2+). Genauigkeit nach der Lichess-Formel, die Werte weichen von Chess.com ab.</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

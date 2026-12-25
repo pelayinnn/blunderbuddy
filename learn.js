@@ -1,8 +1,8 @@
 // Eröffnungen lernen: Übersicht, Durchgehen mit Erklärungen, Testen am Brett und Eröffnungen erkennen.
 import { Chess } from './vendor/chess.js';
-import { PIECES } from './pieces.js?v=6';
-import { deSan, moveNo, SIDE, epd } from './logic.js?v=6';
-import { OPENINGS, EXTRA, MARK } from './learn-data.js?v=6';
+import { PIECES } from './pieces.js?v=7';
+import { deSan, moveNo, SIDE, epd } from './logic.js?v=7';
+import { OPENINGS, EXTRA, MARK } from './learn-data.js?v=7';
 
 const PIECE = { p: 'Bauer', n: 'Springer', b: 'Läufer', r: 'Turm', q: 'Dame', k: 'König' };
 const pick = a => a[Math.floor(Math.random() * a.length)];

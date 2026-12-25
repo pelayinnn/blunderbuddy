@@ -1,8 +1,8 @@
 import { Chess } from './vendor/chess.js';
-import { PIECES } from './pieces.js?v=6';
-import { Engine } from './engine.js?v=6';
-import * as L from './logic.js?v=6';
-import { createLearn } from './learn.js?v=6';
+import { PIECES } from './pieces.js?v=7';
+import { Engine } from './engine.js?v=7';
+import * as L from './logic.js?v=7';
+import { createLearn } from './learn.js?v=7';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -232,10 +232,12 @@ function judgeNow() {
 function summary() {
   if (!complete()) return 'Stockfish prüft gerade alle Züge. Du kannst schon losklicken.';
   const { evals, judged, me } = G, ps = G.game.plies, acc = c => Math.round(L.accuracy(evals, judged, ps, c) ?? 100);
-  if (!me) return `Genauigkeit: Weiß ${acc('w')} %, Schwarz ${acc('b')} %.`;
+  const elo = c => L.gameElo(G.game, judged, c)?.elo, ew = elo('w'), eb = elo('b');
+  if (!me) return `Genauigkeit: Weiß ${acc('w')} %, Schwarz ${acc('b')} %.${ew && eb ? ` Gespielt wie etwa ${ew} und ${eb} Elo.` : ''}`;
   const n = k => judged.filter((j, i) => j.cls === k && ps[i].color === me).length;
   const list = ['blunder', 'mistake', 'inacc'].filter(n).map(k => `${n(k)} ${n(k) === 1 ? L.CLASS[k].name : L.CLASS[k].many}`);
-  return `Deine Genauigkeit: ${acc(me)} %. ${list.length ? list.join(', ') : 'Keine Fehler'}.`;
+  const mine = me === 'w' ? ew : eb;
+  return `${mine ? `Du hast wie etwa <strong>${mine} Elo</strong> gespielt. ` : ''}Deine Genauigkeit: ${acc(me)} %. ${list.length ? list.join(', ') : 'Keine Fehler'}.`;
 }
 // Alles zum nächsten Zug steht unter dem Brett und nennt immer, wer dran ist
 function nextMove(fen, pv, tag) {
@@ -365,9 +367,13 @@ const complete = () => G.evals.filter(Boolean).length === G.game.fens.length;
 function drawVerdict() {
   if (!complete()) { document.querySelector('#verdict h2').textContent = 'Fazit der Partie'; $('scores').innerHTML = '<p>Das Fazit erscheint, sobald Stockfish alle Züge geprüft hat.</p>'; $('lessons').innerHTML = ''; return; }
   const { game, evals, judged, opening, me } = G, h = game.headers, acc = c => L.accuracy(evals, judged, game.plies, c);
+  const ew = L.gameElo(game, judged, 'w'), eb = L.gameElo(game, judged, 'b');
   const count = (c, k) => judged.filter((j, i) => j.cls === k && game.plies[i].color === c).length, pc = x => (x == null ? '–' : x.toFixed(1).replace('.', ','));
   $('scores').innerHTML = `<table><thead><tr><th></th><th>${esc(h.White || 'Weiß')}</th><th>${esc(h.Black || 'Schwarz')}</th></tr></thead><tbody><tr class="big"><th>Genauigkeit in %</th><td>${pc(acc('w'))}</td><td>${pc(acc('b'))}</td></tr>`
+    + `<tr class="big elo"><th>Geschätzte Elo</th>${[ew, eb].map(e => `<td>${e ? e.elo : '–'}</td>`).join('')}</tr>`
+    + (ew?.own || eb?.own ? `<tr><th>Wertung des Spielers</th><td>${ew?.own ?? '–'}</td><td>${eb?.own ?? '–'}</td></tr>` : '')
     + Object.entries(L.CLASS).map(([k, v]) => `<tr><th class="${k}"><span class="ic ${k}">${v.icon}</span>${v.many}</th><td>${count('w', k)}</td><td>${count('b', k)}</td></tr>`).join('') + '</tbody></table>';
+  $('scores').innerHTML += `<p class="hint">${ew || eb ? `Die Elo ist eine grobe Schätzung für diese eine Partie. ${ew?.own || eb?.own ? 'Sie geht von der Wertung des Spielers aus und steigt oder fällt, je nachdem, wie genau die Züge für diese Wertung waren.' : 'Sie beruht nur auf den Zügen, weil in der Partie keine Wertung steht.'}` : 'Für eine Elo-Schätzung hat diese Partie zu wenige Züge.'}</p>`;
   const side = me || (h.Result === '1-0' ? 'b' : 'w'), who = side === 'w' ? h.White || 'Weiß' : h.Black || 'Schwarz';
   G.lessons = L.lessons(game, evals, judged, opening, side, who);
   $('lessons').innerHTML = G.lessons.map(l => `<li><h3>${esc(l.head)}</h3><p>${esc(l.text)}</p>${l.ply ? `<button data-i="${l.ply}">Stellung ansehen</button>` : ''}</li>`).join('');
@@ -519,7 +525,7 @@ function stats(g) {
   if (cache.has(r)) return cache.get(r);
   const game = L.parseGame(g.pgn), evals = r.map(unpack), o = L.openingOf(game, book);
   if (evals.length !== game.fens.length) return null;
-  const judged = game.plies.map((p, i) => L.judge(p, i, evals[i], evals[i + 1], o?.ply || 0)), c = colorIn(g), s = { acc: {}, phase: {}, motifs: [] };
+  const judged = game.plies.map((p, i) => L.judge(p, i, evals[i], evals[i + 1], o?.ply || 0)), c = colorIn(g), s = { acc: {}, phase: {}, motifs: [], elo: c && L.gameElo(game, judged, c)?.elo };
   for (const k of 'wb') s.acc[k] = L.accuracy(evals, judged, game.plies, k);
   judged.forEach((j, i) => {
     if (game.plies[i].color !== c) return;
@@ -551,7 +557,7 @@ function drawLibrary() {
     + (months.length || pending.length ? '<button data-act="older">Ältere Partien laden</button>' : '') + `<span>${games.length} ${games.length === 1 ? 'Partie' : 'Partien'}</span>`;
   $('games').innerHTML = games.slice(0, shown).map(g => {
     const c = colorIn(g), o = outcome(g), s = stats(g), d = g.date.split('.').reverse().join('.');
-    return `<li><button data-id="${g.id}" ${g.id === G?.id ? 'aria-current="true"' : ''}><span>${esc(d)}</span><div>${c ? 'gegen ' + esc(c === 'w' ? g.black : g.white) : esc(g.white) + ' – ' + esc(g.black)}</div><span>${esc(g.opening)}${s && c && s.acc[c] != null ? `. Genauigkeit ${Math.round(s.acc[c])} %` : ''}</span><div class="${o}">${RESULT[o] || esc(g.result)}</div></button></li>`;
+    return `<li><button data-id="${g.id}" ${g.id === G?.id ? 'aria-current="true"' : ''}><span>${esc(d)}</span><div>${c ? 'gegen ' + esc(c === 'w' ? g.black : g.white) : esc(g.white) + ' – ' + esc(g.black)}</div><span>${esc(g.opening)}${s && c && s.acc[c] != null ? `. Genauigkeit ${Math.round(s.acc[c])} %${s.elo ? `, etwa ${s.elo}\u00a0Elo` : ''}` : ''}</span><div class="${o}">${RESULT[o] || esc(g.result)}</div></button></li>`;
   }).join('') + (games.length > shown ? '<li><button data-more="1">Mehr anzeigen</button></li>' : '');
 }
 $('games').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.more) { shown += 25; return drawLibrary(); } const g = games.find(x => x.id === b.dataset.id); if (g) open(g.id, g.pgn); });

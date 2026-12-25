@@ -143,6 +143,23 @@ export function accuracy(evals, judged, plies, color) {
   return n ? (sum / ws + n / inv) / 2 : null;
 }
 
+// Elo einer einzelnen Partie, als Schätzung. Maßstab ist die mittlere Wurzel der verlorenen Gewinnchance pro Zug.
+// Geeicht an 420 gewerteten Lichess-Partien (838 Spielerseiten, Wertung 900 bis 2300). Ausgangspunkt ist die Wertung des Spielers, falls sie in der Partie steht:
+// Wer genauer spielt, als es für seine Wertung üblich ist, landet darüber, sonst darunter.
+const ELO = { at1500: 1.24, per100: -0.058, spread: 0.42 };
+const toLichess = r => 500 + 0.8 * r; // grobe Umrechnung von Chess.com auf Lichess, bei 2500 gleich
+export function gameElo(game, judged, color) {
+  const mine = judged.filter((j, i) => game.plies[i].color === color);
+  if (mine.filter(j => j.cls !== 'book').length < 8) return null; // zu wenig eigene Züge
+  const x = mine.reduce((s, j) => s + Math.sqrt(j.loss), 0) / mine.length;
+  const h = game.headers, r = parseInt(h[color === 'w' ? 'WhiteElo' : 'BlackElo']), own = r >= 100 && r <= 3500 ? r : null;
+  const lichess = /lichess\.org/.test((h.Site || '') + (h.Link || '')), base = own ?? 1500;
+  const usual = Math.max(0.2, ELO.at1500 + ((lichess ? base : toLichess(base)) - 1500) / 100 * ELO.per100);
+  const z = Math.max(-2, Math.min(2, (usual - x) / ELO.spread));
+  const elo = base + z * (own ? 150 + 0.1 * base : 500); // ohne Wertung zählen nur die Züge
+  return { elo: Math.max(100, Math.min(3200, Math.round(elo / 50) * 50)), own };
+}
+
 /* ---------- Taktiken ---------- */
 const sq = (f, r) => (f >= 0 && f < 8 && r >= 0 && r < 8 ? 'abcdefgh'[f] + (r + 1) : null);
 const xy = s => [s.charCodeAt(0) - 97, +s[1] - 1];

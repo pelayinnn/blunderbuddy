@@ -6,6 +6,7 @@ const NAME = { p: 'Bauer', n: 'Springer', b: 'Läufer', r: 'Turm', q: 'Dame', k:
 const der = t => (t === 'q' ? 'die Dame' : 'der ' + NAME[t]);
 const den = t => (t === 'q' ? 'die Dame' : 'den ' + NAME[t]);
 const cap = s => s[0].toUpperCase() + s.slice(1);
+export const SIDE = { w: 'Weiß', b: 'Schwarz' };
 export const other = c => (c === 'w' ? 'b' : 'w');
 export const deSan = s => s.replace(/[QRBN]/g, c => ({ Q: 'D', R: 'T', B: 'L', N: 'S' })[c]);
 export const epd = fen => fen.split(' ').slice(0, 4).join(' ');
@@ -234,8 +235,8 @@ export function explain(ply, j, before, after) {
   const missed = findTactic(ply.before, before.pv, before), punish = isError(j.cls) ? findTactic(ply.fen, after.pv, after) : null;
   if (isError(j.cls)) {
     parts.push(`Die Gewinnchance fällt von ${pct(winFor(before, ply.color))} auf ${pct(winFor(after, ply.color))}.`);
-    if (punish) { const r = sanLine(ply.fen, after.pv, 1)[0]; parts.push(`Der Zug erlaubt ${deSan(r.san)}. ${cap(punish.text)}.`); }
-    if (best) parts.push(missed ? `Besser war ${deSan(best.san)}. ${cap(missed.text)}.` : `Besser war ${deSan(best.san)}.`);
+    if (best) parts.push(`Besser für ${SIDE[ply.color]} war ${deSan(best.san)}.` + (missed ? ` ${cap(missed.text)}.` : ''));
+    if (punish) { const r = sanLine(ply.fen, after.pv, 1)[0]; parts.push(`Danach kann ${SIDE[other(ply.color)]} ${deSan(r.san)} spielen. ${cap(punish.text)}.`); }
   } else if (j.cls === 'book') parts.push('Bekannter Eröffnungszug.');
   else if (j.cls === 'best') parts.push(missed && !best && SHARP.has(missed.key) ? `Stark gesehen. ${cap(missed.text)}.` : 'Auch Stockfish spielt hier so.');
   else if (best) {
@@ -245,13 +246,12 @@ export function explain(ply, j, before, after) {
   return { text: parts.join(' '), missed: best ? missed : null, punish };
 }
 
-// Kurzfassung direkt am Brett: ein Satz zum Zug und, falls es ihn gab, der bessere Zug
+// Kurzfassung direkt am Brett, nur zum gespielten Zug, nie zum nächsten: ein Satz zum Zug und, falls es ihn gab, der bessere Zug
 export function brief(ply, j, before, after) {
   const best = j.cls !== 'book' && before.pv[0] && before.pv[0] !== ply.uci ? sanLine(ply.before, before.pv, 1)[0] : null;
   let text;
   if (isError(j.cls)) {
-    const r = after.pv?.length ? sanLine(ply.fen, after.pv, 1)[0] : null;
-    text = `Die Gewinnchance fällt von ${Math.round(winFor(before, ply.color))} % auf ${Math.round(winFor(after, ply.color))} %.` + (r ? ` Die stärkste Antwort ist ${deSan(r.san)}.` : '');
+    text = `Die Gewinnchance von ${SIDE[ply.color]} fällt von ${Math.round(winFor(before, ply.color))} % auf ${Math.round(winFor(after, ply.color))} %.`;
   } else if (j.cls === 'book') text = 'Ein bekannter Eröffnungszug.';
   else if (after.mate === 0) text = 'Schachmatt.';
   else if (new Chess(ply.before).moves().length === 1) text = 'Es war der einzige erlaubte Zug.';

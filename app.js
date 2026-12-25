@@ -1,7 +1,7 @@
 import { Chess } from './vendor/chess.js';
-import { PIECES } from './pieces.js?v=2';
-import { Engine } from './engine.js?v=2';
-import * as L from './logic.js?v=2';
+import { PIECES } from './pieces.js?v=4';
+import { Engine } from './engine.js?v=4';
+import * as L from './logic.js?v=4';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -118,11 +118,11 @@ function drawBoard() {
       + (r === 7 ? `<small class="f">${s[0]}</small>` : '') + (f === 0 ? `<small class="r">${s[1]}</small>` : '')
       + (j && s === lastMove.to ? `<span class="badge ic ${j.cls}">${L.CLASS[j.cls].icon}</span>` : '') + '</button>';
   }
-  // Pfeil: in der Partie der bessere Zug, falls es einen gab, in Varianten der beste nächste Zug
+  // Pfeil: immer der bessere Zug anstelle des gespielten, nie der nächste
   let arrow = '';
   if (!train) {
-    const alt = !vari && j && j.cls !== 'book' ? G.evals[cur - 1].pv[0] : null;
-    const better = vari ? ev?.pv?.[0] : alt !== G.game.plies[cur - 1]?.uci ? alt : null;
+    const n = vari?.moves.length, before = !n ? G.evals[cur - 1] : n === 1 ? G.evals[cur] : vari.evals[n - 1];
+    const alt = j && j.cls !== 'book' ? before.pv[0] : null, better = alt !== lastMove?.uci ? alt : null;
     if (better) arrow = drawArrow(better);
   }
   $('board').innerHTML = h + arrow;
@@ -223,6 +223,11 @@ function summary() {
   const list = ['blunder', 'mistake', 'inacc'].filter(n).map(k => `${n(k)} ${n(k) === 1 ? L.CLASS[k].name : L.CLASS[k].many}`);
   return `Deine Genauigkeit: ${acc(me)} %. ${list.length ? list.join(', ') : 'Keine Fehler'}.`;
 }
+// Alles zum nächsten Zug steht unter dem Brett und nennt immer, wer dran ist
+function nextMove(fen, pv, tag) {
+  const m = pv?.length ? L.sanLine(fen, pv, 1)[0] : null;
+  return m ? `<h3 class="next">Nächster Zug</h3><p>${L.SIDE[m.color]} ist dran und spielt am besten <strong>${L.deSan(m.san)}</strong>.</p><div class="pv">So könnte es weitergehen: ${chips(fen, pv, tag)}</div>` : '';
+}
 function drawSay() {
   const el = $('say');
   if (train) { el.innerHTML = ''; return drawTrain(); }
@@ -231,8 +236,8 @@ function drawSay() {
     const row = '<button data-act="undo">Zurücknehmen</button><button data-act="back" class="main">Zur Partie</button>';
     const x = j && L.brief(last, j, n === 1 ? G.evals[cur] : vari.evals[n - 1], e);
     coach({ cls: j?.cls, title: `${L.moveNo(last.before)} ${L.deSan(last.san)} ${j ? L.CLASS[j.cls].is : ''}`, ev: e, row,
-      text: x ? x.text + (x.best ? ` Besser ist ${L.deSan(x.best.san)}.` : '') : e ? `Gewinnchance für Weiß: ${Math.round(L.winW(e))} %.` : 'Stockfish rechnet …' });
-    el.innerHTML = e?.pv?.length ? `<div class="pv">Beste Fortsetzung: ${chips(last.fen, e.pv, 'vari')}</div>` : '';
+      text: x ? x.text + (x.best ? ` Besser war ${L.deSan(x.best.san)}.` : '') : e ? `Gewinnchance für Weiß: ${Math.round(L.winW(e))} %.` : 'Stockfish rechnet …' });
+    el.innerHTML = nextMove(last.fen, e?.pv, 'vari');
     return;
   }
   if (!cur) {
@@ -247,10 +252,10 @@ function drawSay() {
   if (!j) { coach({ title, text: 'Stockfish rechnet an diesem Zug …' }); el.innerHTML = ''; return; }
   const s = L.brief(p, j, a, b), x = L.explain(p, j, a, b);
   coach({ cls: j.cls, title: `${title} ${L.CLASS[j.cls].is}`, text: s.text, ev: b,
-    row: s.best ? `<button data-line="before" data-n="1">Bester Zug: <strong>${L.deSan(s.best.san)}</strong> ansehen</button>` : '' });
+    row: s.best ? `<button data-line="before" data-n="1">Besser für ${L.SIDE[p.color]}: <strong>${L.deSan(s.best.san)}</strong> ansehen</button>` : '' });
   el.innerHTML = `<h3>Warum?</h3><p>${esc(x.text)}</p>`
-    + (s.best ? `<div class="pv">Besser: ${chips(p.before, a.pv, 'before')}</div>` : '')
-    + (b.pv.length ? `<div class="pv">${L.isError(j.cls) ? 'Die Folge' : 'Beste Fortsetzung'}: ${chips(p.fen, b.pv, 'after')}</div>` : '');
+    + (s.best ? `<div class="pv">Besser für ${L.SIDE[p.color]}: ${chips(p.before, a.pv, 'before')}</div>` : '')
+    + nextMove(p.fen, b.pv, 'after');
 }
 for (const id of ['coach', 'say']) $(id).addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;

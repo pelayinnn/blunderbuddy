@@ -1,7 +1,8 @@
 import { Chess } from './vendor/chess.js';
-import { PIECES } from './pieces.js?v=5';
-import { Engine } from './engine.js?v=5';
-import * as L from './logic.js?v=5';
+import { PIECES } from './pieces.js?v=6';
+import { Engine } from './engine.js?v=6';
+import * as L from './logic.js?v=6';
+import { createLearn } from './learn.js?v=6';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -36,14 +37,16 @@ let cur = 0, vari = null, flip = false, sel = null, train = null, run = 0;
 let view = 'home', homeY = 0;
 const hist = (fn, state, hash) => { try { history[fn](state, '', hash); return true; } catch { return false; } }; // eingebettet nicht überall erlaubt
 function show(v, push) {
-  if (view === 'home' && v === 'game') homeY = scrollY;
+  if (view === 'home' && v !== 'home') homeY = scrollY;
   const changed = v !== view;
   view = v; document.body.dataset.view = v;
+  if (v === 'game') $('home').textContent = '‹ Partien';
   if (push && changed && v === 'game') hist('pushState', { pushed: true }, '#partie');
-  if (v === 'home') drawLibrary();
+  if (v === 'home') { drawLibrary(); learn.teaser(); }
   if (changed) scrollTo(0, v === 'home' ? homeY : 0);
 }
 function goHome() {
+  if (view === 'learn') return learn.back();
   if (history.state?.pushed && location.hash === '#partie') return history.back();
   hist('replaceState', null, '#'); show('home');
 }
@@ -51,13 +54,18 @@ $('home').addEventListener('click', goHome);
 // Logo und Name: immer ganz nach oben auf die Startseite
 $('brand').addEventListener('click', e => {
   e.preventDefault(); homeY = 0;
-  if (view === 'game') goHome(); else scrollTo({ top: 0, behavior: 'smooth' });
+  if (view === 'game') goHome(); else if (view === 'learn') { hist('pushState', null, '#'); show('home'); } else scrollTo({ top: 0, behavior: 'smooth' });
 });
 addEventListener('popstate', () => {
+  if (location.hash.startsWith('#lernen')) return learn.route(location.hash);
   if (location.hash !== '#partie') return show('home');
   const last = store.get('open', null);
   if (G) { show('game'); drawAll(); } else if (last?.pgn) open(last.id, last.pgn, false);
 });
+
+/* ---------- Eröffnungen lernen (learn.js) ---------- */
+const learn = createLearn({ store, hist, show, book: () => book, games: () => games.map(g => [g.family, colorIn(g)]) });
+$('teach-open').addEventListener('click', () => learn.nav('#lernen'));
 
 /* ---------- Partie öffnen und analysieren ---------- */
 const uci = (g, i) => g.plies.slice(0, i).map(p => p.uci);
@@ -479,7 +487,7 @@ async function addGames(pgns, my = job) {
   return { fresh, bad };
 }
 async function importText(text) {
-  if (view === 'game') { hist('replaceState', null, '#'); show('home'); }
+  if (view !== 'home') { hist('replaceState', null, '#'); show('home'); }
   let pgns;
   try { const j = JSON.parse(text); pgns = (j.games || []).filter(g => g.rules === 'chess').map(g => g.pgn); } catch { pgns = L.splitPgn(text); }
   if (!pgns.length) return note('In diesem Text stecken keine Schachzüge im PGN-Format.');
@@ -572,7 +580,8 @@ $('lib-tools').addEventListener('click', async e => {
 const start = async () => {
   try { const list = window.OPENINGS || await (await fetch('openings.json')).json(); book = new Map(list.map(([k, ...v]) => [k, v])); } catch { /* ohne Eröffnungsnamen weiter */ }
   const last = store.get('open', null);
-  if (location.hash === '#partie' && last?.pgn) open(last.id, last.pgn, false); else show('home');
+  if (location.hash.startsWith('#lernen')) learn.route(location.hash);
+  else if (location.hash === '#partie' && last?.pgn) open(last.id, last.pgn, false); else show('home');
   if (name) fetchPlayer(name, true);
 };
 start();

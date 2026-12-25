@@ -1,5 +1,5 @@
 // Stockfish in einem Web Worker. Aufträge laufen nacheinander, eilige zuerst.
-import { terminal } from './logic.js?v=5';
+import { terminal } from './logic.js?v=6';
 
 export class Engine {
   constructor(makers) { this.makers = makers; this.queue = []; this.busy = false; this.ready = this.boot(); }

@@ -103,9 +103,16 @@ export function terminal(fen) {
   return null;
 }
 
+const BOOK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M1 3c3-1 5-.6 6.5.7v9.5C6 12 4 11.7 1 12.5zM15 3c-3-1-5-.6-6.5.7v9.5C10 12 12 11.7 15 12.5z"/></svg>';
+// mark: Schachzeichen hinter dem Zug, icon: Zeichen in der Plakette, is: „Sf3 ist …“
 export const CLASS = {
-  book: { name: 'Buchzug', many: 'Buchzüge', mark: '' }, best: { name: 'Bester Zug', many: 'Beste Züge', mark: '' }, good: { name: 'Guter Zug', many: 'Gute Züge', mark: '' },
-  inacc: { name: 'Ungenauigkeit', many: 'Ungenauigkeiten', mark: '?!' }, mistake: { name: 'Fehler', many: 'Fehler', mark: '?' }, blunder: { name: 'Patzer', many: 'Patzer', mark: '??' },
+  book: { name: 'Buchzug', many: 'Buchzüge', mark: '', icon: BOOK, is: 'ist ein Buchzug' },
+  best: { name: 'Bester Zug', many: 'Beste Züge', mark: '', icon: '★\uFE0E', is: 'ist der beste Zug' },
+  excellent: { name: 'Sehr guter Zug', many: 'Sehr gute Züge', mark: '', icon: '!', is: 'ist sehr gut' },
+  good: { name: 'Guter Zug', many: 'Gute Züge', mark: '', icon: '✓\uFE0E', is: 'ist gut' },
+  inacc: { name: 'Ungenauigkeit', many: 'Ungenauigkeiten', mark: '?!', icon: '?!', is: 'ist ungenau' },
+  mistake: { name: 'Fehler', many: 'Fehler', mark: '?', icon: '?', is: 'ist ein Fehler' },
+  blunder: { name: 'Patzer', many: 'Patzer', mark: '??', icon: '??', is: 'ist ein Patzer' },
 };
 export const isError = c => c === 'inacc' || c === 'mistake' || c === 'blunder';
 
@@ -116,7 +123,7 @@ export const PHASE = { open: 'Eröffnung', middle: 'Mittelspiel', end: 'Endspiel
 export function judge(ply, i, before, after, bookPly) {
   const loss = Math.max(0, winFor(before, ply.color) - winFor(after, ply.color));
   const isBest = before.pv[0] === ply.uci;
-  let cls = isBest ? 'best' : loss >= 15 ? 'blunder' : loss >= 10 ? 'mistake' : loss >= 5 ? 'inacc' : loss < 0.8 ? 'best' : 'good';
+  let cls = isBest ? 'best' : loss >= 15 ? 'blunder' : loss >= 10 ? 'mistake' : loss >= 5 ? 'inacc' : loss < 2 ? 'excellent' : 'good';
   if (i < bookPly && loss < 10) cls = 'book';
   const acc = Math.max(0, Math.min(100, 103.1668100711649 * Math.exp(-0.04354415386753951 * loss) - 3.166924740191411 + 1));
   return { cls, loss: isBest ? 0 : loss, acc: isBest ? 100 : acc, phase: phaseOf(ply.before, i) };
@@ -214,7 +221,7 @@ export const MOTIF = { mate: 'Mattangriffe', backrank: 'Grundreihenmatt', fork: 
 
 export function sanLine(fen, pv, max = 8) {
   const c = new Chess(fen), out = [];
-  for (const u of pv.slice(0, max)) { try { const m = move(c, u); out.push({ san: m.san, uci: u, fen: m.after, from: m.from, to: m.to, color: m.color }); } catch { break; } }
+  for (const u of pv.slice(0, max)) { try { const m = move(c, u); out.push({ san: m.san, uci: u, before: m.before, fen: m.after, from: m.from, to: m.to, color: m.color }); } catch { break; } }
   return out;
 }
 export const moveNo = fen => { const p = fen.split(' '); return p[5] + (p[1] === 'w' ? '.' : '…'); };
@@ -230,9 +237,27 @@ export function explain(ply, j, before, after) {
     if (punish) { const r = sanLine(ply.fen, after.pv, 1)[0]; parts.push(`Der Zug erlaubt ${deSan(r.san)}. ${cap(punish.text)}.`); }
     if (best) parts.push(missed ? `Besser war ${deSan(best.san)}. ${cap(missed.text)}.` : `Besser war ${deSan(best.san)}.`);
   } else if (j.cls === 'book') parts.push('Bekannter Eröffnungszug.');
-  else if (j.cls === 'best') parts.push(missed && !best && SHARP.has(missed.key) ? `Stark gesehen. ${cap(missed.text)}.` : best ? `Praktisch gleichwertig mit ${deSan(best.san)}, dem Vorschlag von Stockfish.` : 'Auch Stockfish spielt hier so.');
-  else if (best) parts.push(`Solide. Noch etwas genauer war ${deSan(best.san)}.`);
+  else if (j.cls === 'best') parts.push(missed && !best && SHARP.has(missed.key) ? `Stark gesehen. ${cap(missed.text)}.` : 'Auch Stockfish spielt hier so.');
+  else if (best) {
+    parts.push(j.cls === 'excellent' ? `Fast gleichwertig mit ${deSan(best.san)}, dem Vorschlag von Stockfish.` : `Solide. Noch etwas genauer war ${deSan(best.san)}.`);
+    if (missed && SHARP.has(missed.key)) parts.push(`${cap(missed.text)}.`);
+  }
   return { text: parts.join(' '), missed: best ? missed : null, punish };
+}
+
+// Kurzfassung direkt am Brett: ein Satz zum Zug und, falls es ihn gab, der bessere Zug
+export function brief(ply, j, before, after) {
+  const best = j.cls !== 'book' && before.pv[0] && before.pv[0] !== ply.uci ? sanLine(ply.before, before.pv, 1)[0] : null;
+  let text;
+  if (isError(j.cls)) {
+    const r = after.pv?.length ? sanLine(ply.fen, after.pv, 1)[0] : null;
+    text = `Die Gewinnchance fällt von ${Math.round(winFor(before, ply.color))} % auf ${Math.round(winFor(after, ply.color))} %.` + (r ? ` Die stärkste Antwort ist ${deSan(r.san)}.` : '');
+  } else if (j.cls === 'book') text = 'Ein bekannter Eröffnungszug.';
+  else if (after.mate === 0) text = 'Schachmatt.';
+  else if (new Chess(ply.before).moves().length === 1) text = 'Es war der einzige erlaubte Zug.';
+  else if (j.cls === 'best') { const t = findTactic(ply.before, before.pv, before); text = t && SHARP.has(t.key) ? `Stark gesehen: ${t.text}.` : 'Etwas Besseres gab es hier nicht.'; }
+  else text = j.cls === 'excellent' ? 'Fast so stark wie der beste Zug.' : 'Solide, es gab aber einen genaueren Zug.';
+  return { text, best };
 }
 
 /* ---------- Fazit einer Partie ---------- */

@@ -1,5 +1,5 @@
 // Stockfish in einem Web Worker. Aufträge laufen nacheinander, eilige zuerst.
-import { terminal } from './logic.js';
+import { terminal } from './logic.js?v=2';
 
 export class Engine {
   constructor(makers) { this.makers = makers; this.queue = []; this.busy = false; this.ready = this.boot(); }
@@ -34,6 +34,8 @@ export class Engine {
       this.pump();
     });
   }
+  // Stellungen, die gerade angeschaut werden, vorziehen
+  first(fens) { const k = j => (j.urgent ? 0 : fens.includes(j.fen) ? 1 : 2); this.queue.sort((a, b) => k(a) - k(b)); }
   clear() { this.queue.splice(0).forEach(j => j.no(new Error('abgebrochen'))); }
   pump() {
     if (this.busy || !this.w || this.slow === undefined || !this.queue.length) return;

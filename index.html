@@ -6,18 +6,22 @@
 <meta name="claude:search" content="BlunderBuddy ist eine Schachseite, die Partien von Chess.com oder aus PGN-Dateien mit Stockfish im Browser analysiert. Man gibt einen Spielernamen ein, klickt sich am Brett durch die Züge, sieht Fehler, Patzer, Eröffnung, Taktiken und ein Fazit und übt die eigenen Fehler. Beige Seite mit beigem Brett, Bewertungskurve und dunkelgrünen Akzenten. Auch: Game Review, Chess Analysis, Engine-Analyse.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
-<body>
+<body data-view="home">
 <header>
+  <button id="home" type="button" aria-label="Zurück zu den Partien">‹ Partien</button>
   <h1>BlunderBuddy</h1>
+</header>
+
+<section id="start">
   <form id="player-form">
     <label for="player">Chess.com-Spielername</label>
     <input id="player" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Beliebiger Name">
     <button class="main">Partien holen</button>
     <button type="button" id="open-pgn">PGN einfügen</button>
   </form>
-</header>
+</section>
 
 <section id="import" hidden>
   <div id="import-msg" role="status"></div>
@@ -34,6 +38,7 @@
 
 <main>
   <section id="stage" aria-label="Brett">
+    <article id="coach" aria-live="polite"></article>
     <div class="pl" id="top"></div>
     <div id="bwrap">
       <div id="bar" role="img" aria-label="Bewertung"><i></i><b></b></div>
@@ -43,7 +48,7 @@
     <div id="nav">
       <button data-go="start" aria-label="Zum Anfang">⏮&#xFE0E;</button><button data-go="prev" aria-label="Zug zurück">◀&#xFE0E;</button>
       <button data-go="next" aria-label="Zug vor">▶&#xFE0E;</button><button data-go="end" aria-label="Zum Ende">⏭&#xFE0E;</button>
-      <button id="flip">Brett drehen</button>
+      <button id="flip" aria-label="Brett drehen">Drehen</button>
     </div>
     <svg id="graph" role="img" aria-label="Verlauf der Gewinnchance"></svg>
   </section>
@@ -74,6 +79,6 @@
 </section>
 
 <footer>Analyse mit <a href="https://github.com/nmrugg/stockfish.js">Stockfish 19</a> (GPLv3), direkt auf deinem Gerät. Eröffnungsnamen von <a href="https://github.com/lichess-org/chess-openings">Lichess</a>, Regeln von <a href="https://github.com/jhlywa/chess.js">chess.js</a>, Figuren von Colin M. L. Burnett (GPLv2+). Genauigkeit nach der Lichess-Formel, die Werte weichen von Chess.com ab.</footer>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=2"></script>
 </body>
 </html>

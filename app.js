@@ -1,7 +1,7 @@
 import { Chess } from './vendor/chess.js';
-import { PIECES } from './pieces.js';
-import { Engine } from './engine.js';
-import * as L from './logic.js';
+import { PIECES } from './pieces.js?v=2';
+import { Engine } from './engine.js?v=2';
+import * as L from './logic.js?v=2';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -32,20 +32,41 @@ let months = [], shown = 25, batch = null;
 let G = null;                                // geöffnete Partie: {id,game,evals,judged,opening,me}
 let cur = 0, vari = null, flip = false, sel = null, train = null, run = 0;
 
+/* ---------- Startseite und Partieansicht ---------- */
+let view = 'home', homeY = 0;
+const hist = (fn, state, hash) => { try { history[fn](state, '', hash); return true; } catch { return false; } }; // eingebettet nicht überall erlaubt
+function show(v, push) {
+  if (view === 'home' && v === 'game') homeY = scrollY;
+  const changed = v !== view;
+  view = v; document.body.dataset.view = v;
+  if (push && changed && v === 'game') hist('pushState', { pushed: true }, '#partie');
+  if (v === 'home') drawLibrary();
+  if (changed) scrollTo(0, v === 'home' ? homeY : 0);
+}
+$('home').addEventListener('click', () => {
+  if (history.state?.pushed && location.hash === '#partie') return history.back();
+  hist('replaceState', null, '#'); show('home');
+});
+addEventListener('popstate', () => {
+  if (location.hash !== '#partie') return show('home');
+  const last = store.get('open', null);
+  if (G) { show('game'); drawAll(); } else if (last?.pgn) open(last.id, last.pgn, false);
+});
+
 /* ---------- Partie öffnen und analysieren ---------- */
 const uci = (g, i) => g.plies.slice(0, i).map(p => p.uci);
 const myColor = h => (name && h.White?.toLowerCase() === name.toLowerCase() ? 'w' : name && h.Black?.toLowerCase() === name.toLowerCase() ? 'b' : null);
 
-function open(id, pgn, scroll) {
+function open(id, pgn, push = true) {
   let game;
   try { game = L.parseGame(pgn); } catch { return note('Diese Partie konnte nicht gelesen werden.'); }
   G = { id, pgn, game, evals: [], judged: [], opening: L.openingOf(game, book), me: myColor(game.headers) };
   flip = G.me === 'b'; cur = 0; vari = null; sel = null; train = null;
   store.set('open', { id, pgn });
+  show('game', push);
   const saved = results[id];
   if (saved?.length === game.fens.length) { G.evals = saved.map(unpack); judgeAll(); } else analyse();
   drawAll();
-  if (scroll) $('stage').scrollIntoView({ behavior: 'smooth' });
 }
 const pack = e => [e.mate ?? null, e.cp ?? null, (e.pv || []).slice(0, 8).join(' '), e.won ?? 0];
 const unpack = a => ({ ...(a[0] != null ? { mate: a[0] } : { cp: a[1] }), pv: a[2] ? a[2].split(' ') : [], ...(a[3] ? { won: a[3] } : {}) });
@@ -86,21 +107,22 @@ const evalNow = () => (vari?.moves.length ? vari.evals[vari.moves.length] : G.ev
 
 function drawBoard() {
   const fen = fenNow(), c = new Chess(fen), ev = evalNow();
-  const lastMove = vari?.moves.at(-1) || (cur ? G.game.plies[cur - 1] : null), j = !vari && cur && !train ? G.judged[cur - 1] : null;
+  const lastMove = vari?.moves.at(-1) || (cur ? G.game.plies[cur - 1] : null), j = judgeNow();
   const targets = sel ? c.moves({ square: sel, verbose: true }).map(m => m.to) : [];
   let h = '';
   for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
     const F = flip ? 7 - f : f, R = flip ? r : 7 - r, s = 'abcdefgh'[F] + (R + 1), p = c.get(s);
-    const cls = ['sq', (F + R) % 2 ? '' : 'd', lastMove && (s === lastMove.from || s === lastMove.to) ? 'hl' : '', s === sel ? 'sel' : '', targets.includes(s) ? 'dot' : ''].join(' ');
+    const cls = ['sq', (F + R) % 2 ? '' : 'd', lastMove && (s === lastMove.from || s === lastMove.to) ? 'hl ' + (j?.cls || '') : '', s === sel ? 'sel' : '', targets.includes(s) ? 'dot' : ''].join(' ');
     h += `<button class="${cls}" data-s="${s}" aria-label="${s}${p ? ' ' + { p: 'Bauer', n: 'Springer', b: 'Läufer', r: 'Turm', q: 'Dame', k: 'König' }[p.type] + (p.color === 'w' ? ' weiß' : ' schwarz') : ''}">`
       + (p ? `<img alt="" draggable="false" src="${PIECES[p.color + p.type.toUpperCase()]}">` : '')
       + (r === 7 ? `<small class="f">${s[0]}</small>` : '') + (f === 0 ? `<small class="r">${s[1]}</small>` : '')
-      + (j && L.isError(j.cls) && s === lastMove.to ? `<span class="badge ${j.cls}">${L.CLASS[j.cls].mark}</span>` : '') + '</button>';
+      + (j && s === lastMove.to ? `<span class="badge ic ${j.cls}">${L.CLASS[j.cls].icon}</span>` : '') + '</button>';
   }
-  // Pfeil: bei einem Fehler der bessere Zug, sonst der beste nächste Zug
+  // Pfeil: in der Partie der bessere Zug, falls es einen gab, in Varianten der beste nächste Zug
   let arrow = '';
   if (!train) {
-    const better = j && L.isError(j.cls) ? G.evals[cur - 1]?.pv[0] : ev?.pv?.[0];
+    const alt = !vari && j && j.cls !== 'book' ? G.evals[cur - 1].pv[0] : null;
+    const better = vari ? ev?.pv?.[0] : alt !== G.game.plies[cur - 1]?.uci ? alt : null;
     if (better) arrow = drawArrow(better);
   }
   $('board').innerHTML = h + arrow;
@@ -156,22 +178,23 @@ function tryMove(from, to) {
   const c = new Chess(fenNow()); let m;
   try { m = c.move({ from, to, promotion: 'q' }); } catch { return false; }
   sel = null;
-  const step = { san: m.san, uci: m.from + m.to + (m.promotion || ''), from: m.from, to: m.to, fen: m.after, color: m.color };
+  const step = { san: m.san, before: m.before, uci: m.from + m.to + (m.promotion || ''), from: m.from, to: m.to, fen: m.after, color: m.color };
   if (train) { answer(step); return true; }
   if (!vari && G.game.plies[cur]?.uci === step.uci) { go(cur + 1); return true; }
   playLine([...(vari?.moves || []), step]);
   return true;
 }
-function playLine(moves) {
+// ret: Zug der Partie, zu dem „Zur Partie“ zurückführt
+function playLine(moves, ret = vari?.ret ?? cur) {
   const evals = vari ? { ...vari.evals } : {};
-  vari = moves.length ? { moves, evals } : null;
+  vari = moves.length ? { moves, evals, ret } : null;
   if (vari) {
     const v = vari, n = moves.length, base = cur, g = G;
     for (const k of Object.keys(evals)) if (k >= n) delete evals[k];
     engine.analyse(g.game.start, [...uci(g.game, base), ...moves.map(m => m.uci)], moves.at(-1).fen, 300000, true)
       .then(e => { v.evals[n] = e; if (vari === v) { drawBoard(); drawSay(); } }).catch(() => {});
   }
-  drawBoard(); drawSay();
+  drawPos();
 }
 
 /* ---------- Erklärung zum Zug ---------- */
@@ -179,38 +202,65 @@ const chips = (fen, pv, tag) => {
   const line = L.sanLine(fen, pv, 8);
   return line.map((m, i) => { const f = i ? line[i - 1].fen : fen; return `<button data-line="${tag}" data-n="${i + 1}">${m.color === 'w' || !i ? L.moveNo(f) + ' ' : ''}${L.deSan(m.san)}</button>`; }).join('');
 };
+// Karte über dem Brett: Urteil zum aktuellen Zug
+function coach({ cls, title, text, ev, row = '' }) {
+  const el = $('coach');
+  el.className = cls || '';
+  el.innerHTML = `<div class="head">${cls ? `<span class="ic ${cls}">${L.CLASS[cls].icon}</span>` : ''}<h3>${title}</h3>${ev ? `<b>${L.evalText(ev)}</b>` : ''}</div><p>${text}</p>${row ? `<div class="row">${row}</div>` : ''}`;
+}
+// Urteil zum letzten Zug auf dem Brett, auch bei selbst ausprobierten Zügen
+function judgeNow() {
+  if (train) return null;
+  if (!vari) return cur ? G.judged[cur - 1] : null;
+  const n = vari.moves.length, a = n === 1 ? G.evals[cur] : vari.evals[n - 1], b = vari.evals[n];
+  return a?.pv && b ? L.judge(vari.moves[n - 1], cur + n - 1, a, b, 0) : null;
+}
+function summary() {
+  if (!complete()) return 'Stockfish prüft gerade alle Züge. Du kannst schon losklicken.';
+  const { evals, judged, me } = G, ps = G.game.plies, acc = c => Math.round(L.accuracy(evals, judged, ps, c) ?? 100);
+  if (!me) return `Genauigkeit: Weiß ${acc('w')} %, Schwarz ${acc('b')} %.`;
+  const n = k => judged.filter((j, i) => j.cls === k && ps[i].color === me).length;
+  const list = ['blunder', 'mistake', 'inacc'].filter(n).map(k => `${n(k)} ${n(k) === 1 ? L.CLASS[k].name : L.CLASS[k].many}`);
+  return `Deine Genauigkeit: ${acc(me)} %. ${list.length ? list.join(', ') : 'Keine Fehler'}.`;
+}
 function drawSay() {
   const el = $('say');
-  if (train) return drawTrain();
+  if (train) { el.innerHTML = ''; return drawTrain(); }
   if (vari) {
-    const e = vari.evals[vari.moves.length], last = vari.moves.at(-1), prev = vari.moves.at(-2)?.fen || baseFen();
-    el.innerHTML = `<h3>Variante: ${L.moveNo(prev)} ${L.deSan(last.san)}</h3><p>${e ? `Bewertung ${L.evalText(e)}. Gewinnchance für Weiß ${Math.round(L.winW(e))} %.` : 'Stockfish rechnet …'}</p>`
-      + (e?.pv?.length ? `<div class="pv">Beste Fortsetzung: ${chips(last.fen, e.pv, 'vari')}</div>` : '')
-      + '<div class="row"><button data-act="undo">Zug zurücknehmen</button><button data-act="back" class="main">Zurück zur Partie</button></div>';
+    const n = vari.moves.length, e = vari.evals[n], last = vari.moves.at(-1), j = judgeNow();
+    const row = '<button data-act="undo">Zurücknehmen</button><button data-act="back" class="main">Zur Partie</button>';
+    const x = j && L.brief(last, j, n === 1 ? G.evals[cur] : vari.evals[n - 1], e);
+    coach({ cls: j?.cls, title: `${L.moveNo(last.before)} ${L.deSan(last.san)} ${j ? L.CLASS[j.cls].is : ''}`, ev: e, row,
+      text: x ? x.text + (x.best ? ` Besser ist ${L.deSan(x.best.san)}.` : '') : e ? `Gewinnchance für Weiß: ${Math.round(L.winW(e))} %.` : 'Stockfish rechnet …' });
+    el.innerHTML = e?.pv?.length ? `<div class="pv">Beste Fortsetzung: ${chips(last.fen, e.pv, 'vari')}</div>` : '';
     return;
   }
   if (!cur) {
     const h = G.game.headers, o = G.opening;
-    el.innerHTML = `<h3>${esc(h.White || 'Weiß')} gegen ${esc(h.Black || 'Schwarz')}</h3><p>${[G.id === 'sample' ? 'Beispielpartie, Paris 1858' : esc(h.Date?.replace(/\?/g, '').split('.').filter(Boolean).reverse().join('.')), o && esc(o.name), esc(h.Result)].filter(Boolean).join(' · ')}</p>`
-      + `<p style="margin-top:12px">Geh mit den Pfeiltasten durch die Partie. Du kannst auf dem Brett auch eigene Züge ausprobieren, Stockfish bewertet sie sofort.</p>`;
+    coach({ title: `${esc(h.White || 'Weiß')} gegen ${esc(h.Black || 'Schwarz')}`, text: summary(), row: '<button class="main" data-act="first">Ersten Zug ansehen</button>' });
+    el.innerHTML = `<p>${[G.id === 'sample' ? 'Beispielpartie, Paris 1858' : esc(h.Date?.replace(/\?/g, '').split('.').filter(Boolean).reverse().join('.')), o && esc(o.name), esc(h.Result)].filter(Boolean).join(' · ')}</p>`
+      + '<p style="margin-top:12px">Du kannst auf dem Brett auch eigene Züge ausprobieren, Stockfish bewertet sie sofort.</p>';
     return;
   }
   const p = G.game.plies[cur - 1], j = G.judged[cur - 1], a = G.evals[cur - 1], b = G.evals[cur];
   const title = `${L.moveNo(p.before)} ${L.deSan(p.san)}`;
-  if (!j) { el.innerHTML = `<h3>${title}</h3><p>Stockfish rechnet an diesem Zug …</p>`; return; }
-  const x = L.explain(p, j, a, b), err = L.isError(j.cls);
-  el.innerHTML = `<h3>${title}${L.CLASS[j.cls].mark} <span class="${j.cls}">${L.CLASS[j.cls].name}</span></h3><p>${esc(x.text)}</p>`
-    + (a.pv.length && a.pv[0] !== p.uci && j.cls !== 'book' ? `<div class="pv">Besser: ${chips(p.before, a.pv, 'before')}</div>` : '')
-    + (b.pv.length ? `<div class="pv">${err ? 'Die Folge' : 'Beste Fortsetzung'}: ${chips(p.fen, b.pv, 'after')}</div>` : '');
+  if (!j) { coach({ title, text: 'Stockfish rechnet an diesem Zug …' }); el.innerHTML = ''; return; }
+  const s = L.brief(p, j, a, b), x = L.explain(p, j, a, b);
+  coach({ cls: j.cls, title: `${title} ${L.CLASS[j.cls].is}`, text: s.text, ev: b,
+    row: s.best ? `<button data-line="before" data-n="1">Bester Zug: <strong>${L.deSan(s.best.san)}</strong> ansehen</button>` : '' });
+  el.innerHTML = `<h3>Warum?</h3><p>${esc(x.text)}</p>`
+    + (s.best ? `<div class="pv">Besser: ${chips(p.before, a.pv, 'before')}</div>` : '')
+    + (b.pv.length ? `<div class="pv">${L.isError(j.cls) ? 'Die Folge' : 'Beste Fortsetzung'}: ${chips(p.fen, b.pv, 'after')}</div>` : '');
 }
-$('say').addEventListener('click', e => {
+for (const id of ['coach', 'say']) $(id).addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const { line, n, act } = b.dataset;
   if (line === 'vari') playLine([...vari.moves, ...L.sanLine(fenNow(), evalNow().pv, +n)]);
   if (line === 'after') playLine(L.sanLine(baseFen(), G.evals[cur].pv, +n));
-  if (line === 'before') { cur--; drawPos(); playLine(L.sanLine(baseFen(), G.evals[cur].pv, +n)); }
+  if (line === 'before') { const ret = cur--; playLine(L.sanLine(baseFen(), G.evals[cur].pv, +n), ret); }
+  if (act === 'first') go(1);
   if (act === 'undo') playLine(vari.moves.slice(0, -1));
-  if (act === 'back') { vari = null; drawPos(); }
+  if (act === 'back') go(vari.ret ?? cur);
   if (act === 'solve') { train.done = 'shown'; vari = null; drawPos(); }
   if (act === 'again') { train.done = null; train.msg = ''; vari = null; drawPos(); }
   if (act === 'nextq') trainAt(train.n + 1);
@@ -219,7 +269,7 @@ $('say').addEventListener('click', e => {
 
 /* ---------- Fehler üben ---------- */
 const errorList = () => G.judged.map((j, i) => (j && (j.cls === 'mistake' || j.cls === 'blunder' || j.cls === 'inacc') && (!G.me || G.game.plies[i].color === G.me) ? i : -1)).filter(i => i >= 0);
-$('train').addEventListener('click', () => { train = { list: errorList(), n: 0 }; trainAt(0); $('stage').scrollIntoView({ block: 'nearest' }); });
+$('train').addEventListener('click', () => { train = { list: errorList(), n: 0 }; trainAt(0); scrollTo(0, 0); });
 function trainAt(n) {
   train = { list: train.list, n, done: null, msg: '' }; vari = null; sel = null;
   cur = train.list[n]; flip = G.game.plies[cur].color === 'b'; drawPos();
@@ -247,7 +297,8 @@ function drawTrain() {
   if (t.done === 'right' || t.done === 'shown') body = `<p>${t.msg ? t.msg + ' ' : ''}${x.missed ? esc(x.missed.text) + '.' : ''}</p><div class="pv">Lösung: ${L.sanLine(p.before, best, 6).map(m => L.deSan(m.san)).join(' ')}</div>`;
   if (t.done === 'wrong') body = `<p>${t.msg}</p>`;
   const act = t.done === 'wrong' ? '<button class="main" data-act="again">Nochmal versuchen</button><button data-act="solve">Lösung zeigen</button>' : t.done === 'wait' ? '' : t.done ? next : '<button data-act="solve">Lösung zeigen</button>';
-  $('say').innerHTML = `<p>Aufgabe ${t.n + 1} von ${t.list.length}</p><h3>${head}</h3>${body}<div class="row">${act}${quit}</div>`;
+  $('coach').className = '';
+  $('coach').innerHTML = `<div class="head"><h3>${head}</h3><span>Aufgabe ${t.n + 1} von ${t.list.length}</span></div>${body}<div class="row">${act}${quit}</div>`;
 }
 
 /* ---------- Zugliste, Kurve, Fazit ---------- */
@@ -265,7 +316,7 @@ function drawMoves() {
 function markMoves() {
   for (const b of $('moves').querySelectorAll('button')) {
     const i = +b.dataset.i, j = G.judged[i - 1], em = b.lastElementChild;
-    em.className = j?.cls || ''; em.textContent = j ? L.CLASS[j.cls].mark : '';
+    em.className = j?.cls || ''; em.innerHTML = j ? L.CLASS[j.cls].icon : '';
     if (i === cur && !train) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
   }
   const a = $('moves').querySelector('[aria-current]'), box = $('moves');
@@ -297,7 +348,7 @@ function drawVerdict() {
   const { game, evals, judged, opening, me } = G, h = game.headers, acc = c => L.accuracy(evals, judged, game.plies, c);
   const count = (c, k) => judged.filter((j, i) => j.cls === k && game.plies[i].color === c).length, pc = x => (x == null ? '–' : x.toFixed(1).replace('.', ','));
   $('scores').innerHTML = `<table><thead><tr><th></th><th>${esc(h.White || 'Weiß')}</th><th>${esc(h.Black || 'Schwarz')}</th></tr></thead><tbody><tr class="big"><th>Genauigkeit in %</th><td>${pc(acc('w'))}</td><td>${pc(acc('b'))}</td></tr>`
-    + Object.entries(L.CLASS).map(([k, v]) => `<tr><th class="${k}">${v.many} ${v.mark}</th><td>${count('w', k)}</td><td>${count('b', k)}</td></tr>`).join('') + '</tbody></table>';
+    + Object.entries(L.CLASS).map(([k, v]) => `<tr><th class="${k}"><span class="ic ${k}">${v.icon}</span>${v.many}</th><td>${count('w', k)}</td><td>${count('b', k)}</td></tr>`).join('') + '</tbody></table>';
   const side = me || (h.Result === '1-0' ? 'b' : 'w'), who = side === 'w' ? h.White || 'Weiß' : h.Black || 'Schwarz';
   G.lessons = L.lessons(game, evals, judged, opening, side, who);
   $('lessons').innerHTML = G.lessons.map(l => `<li><h3>${esc(l.head)}</h3><p>${esc(l.text)}</p>${l.ply ? `<button data-i="${l.ply}">Stellung ansehen</button>` : ''}</li>`).join('');
@@ -307,12 +358,12 @@ $('lessons').addEventListener('click', e => { const b = e.target.closest('button
 
 function drawPos() { drawBoard(); drawSay(); drawGraph(); markMoves(); }
 function drawAll() { drawBoard(); drawSay(); drawMoves(); drawGraph(); drawProgress(); drawVerdict(); drawLibrary(); }
-function go(i) { train = null; vari = null; sel = null; cur = Math.max(0, Math.min(G.game.fens.length - 1, i)); drawPos(); }
+function go(i) { train = null; vari = null; sel = null; cur = Math.max(0, Math.min(G.game.fens.length - 1, i)); engine.first(G.game.fens.slice(Math.max(0, cur - 1), cur + 2)); drawPos(); }
 const step = d => (vari && !train && d < 0 ? playLine(vari.moves.slice(0, -1)) : go(cur + d));
 $('nav').addEventListener('click', e => { const g = e.target.closest('button')?.dataset.go; if (g === 'start') go(0); if (g === 'prev') step(-1); if (g === 'next') step(1); if (g === 'end') go(1e4); });
 $('flip').addEventListener('click', () => { flip = !flip; drawBoard(); });
 addEventListener('keydown', e => {
-  if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || view !== 'game' || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); else if (e.key === 'Home') go(0); else if (e.key === 'End') go(1e4); else if (e.key === 'f') $('flip').click(); else return;
   e.preventDefault();
 });
@@ -352,10 +403,8 @@ async function fetchPlayer(n, quiet) {
     try { await loadMore(my, games.length ? 1 : 15); } catch (err) { if (!games.length) throw err; }
     if (my !== job) return;
     if (!games.length) return say(`Keine normalen Schachpartien von ${esc(n)} gefunden.`);
-    if (quiet) return G.id === 'sample' ? open(games[0].id, games[0].pgn) : drawLibrary();
-    $('import').hidden = true;
-    open(games[0].id, games[0].pgn);
-    $('library').scrollIntoView({ behavior: 'smooth' });
+    if (!quiet) $('import').hidden = true;
+    drawLibrary();
   } catch (err) {
     if (my !== job || quiet) return;
     if (!(err instanceof TypeError)) return note('Beim Lesen der Partien ist etwas schiefgegangen. Bitte versuche es noch einmal.');
@@ -419,6 +468,7 @@ async function addGames(pgns, my = job) {
   return { fresh, bad };
 }
 async function importText(text) {
+  if (view === 'game') { hist('replaceState', null, '#'); show('home'); }
   let pgns;
   try { const j = JSON.parse(text); pgns = (j.games || []).filter(g => g.rules === 'chess').map(g => g.pgn); } catch { pgns = L.splitPgn(text); }
   if (!pgns.length) return note('In diesem Text stecken keine Schachzüge im PGN-Format.');
@@ -433,7 +483,7 @@ async function importText(text) {
   if (!first) return note('Diese Partien konnten nicht gelesen werden. Varianten wie Chess960 werden nicht unterstützt.');
   $('pgn').value = '';
   if (bad) note(`${fresh.length} Partien übernommen, ${bad} nicht lesbar oder Schachvarianten.`); else $('import').hidden = true;
-  open(first.id, first.pgn, true);
+  if (pgns.length === 1) open(first.id, first.pgn); else drawLibrary();
 }
 $('load-pgn').addEventListener('click', () => importText($('pgn').value));
 const readFiles = async fs => importText((await Promise.all([...fs].map(f => f.text()))).join('\n\n'));
@@ -461,7 +511,7 @@ function stats(g) {
 }
 function drawLibrary() {
   $('lib-title').textContent = name ? `Partien von ${name}` : 'Eigene Partien';
-  if (!games.length) { $('trend').innerHTML = ''; $('games').innerHTML = ''; $('lib-tools').innerHTML = '<p>Gib oben einen Chess.com-Spielernamen ein. Hier erscheinen dann alle Partien mit Eröffnungsbilanz und den häufigsten Fehlern.</p>'; return; }
+  if (!games.length) { $('trend').innerHTML = ''; $('games').innerHTML = ''; $('lib-tools').innerHTML = '<p>Gib oben einen Chess.com-Spielernamen ein. Hier erscheinen dann alle Partien mit Eröffnungsbilanz und den häufigsten Fehlern.</p><button data-act="sample">Beispielpartie ansehen</button>'; return; }
   const mine = games.filter(colorIn), done = mine.map(g => [g, stats(g)]).filter(x => x[1]);
   let t = '';
   for (const [c, label] of [['w', 'Eröffnungen mit Weiß'], ['b', 'Eröffnungen mit Schwarz']]) {
@@ -485,13 +535,14 @@ function drawLibrary() {
     return `<li><button data-id="${g.id}" ${g.id === G?.id ? 'aria-current="true"' : ''}><span>${esc(d)}</span><div>${c ? 'gegen ' + esc(c === 'w' ? g.black : g.white) : esc(g.white) + ' – ' + esc(g.black)}</div><span>${esc(g.opening)}${s && c && s.acc[c] != null ? `. Genauigkeit ${Math.round(s.acc[c])} %` : ''}</span><div class="${o}">${RESULT[o] || esc(g.result)}</div></button></li>`;
   }).join('') + (games.length > shown ? '<li><button data-more="1">Mehr anzeigen</button></li>' : '');
 }
-$('games').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.more) { shown += 25; return drawLibrary(); } const g = games.find(x => x.id === b.dataset.id); if (g) open(g.id, g.pgn, true); });
+$('games').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.more) { shown += 25; return drawLibrary(); } const g = games.find(x => x.id === b.dataset.id); if (g) open(g.id, g.pgn); });
 $('lib-tools').addEventListener('click', async e => {
   const act = e.target.closest('button')?.dataset.act;
+  if (act === 'sample') open('sample', SAMPLE);
   if (act === 'older') { e.target.disabled = true; try { await loadMore(job, 25); } catch { note('Ältere Partien konnten nicht geladen werden.'); } drawLibrary(); }
-  if (act === 'stop') { run++; engine.clear(); batch = null; if (!complete()) analyse(); drawLibrary(); }
+  if (act === 'stop') { run++; engine.clear(); batch = null; if (G && !complete()) analyse(); drawLibrary(); }
   if (act === 'batch') {
-    if (!complete()) return note('Bitte warte kurz, bis die geöffnete Partie fertig analysiert ist.');
+    if (G && !complete()) return note('Bitte warte kurz, bis die geöffnete Partie fertig analysiert ist.');
     const todo = games.filter(g => !results[g.id]).slice(0, 5), my = ++run;
     try {
       for (const [k, g] of todo.entries()) {
@@ -510,7 +561,7 @@ $('lib-tools').addEventListener('click', async e => {
 const start = async () => {
   try { const list = window.OPENINGS || await (await fetch('openings.json')).json(); book = new Map(list.map(([k, ...v]) => [k, v])); } catch { /* ohne Eröffnungsnamen weiter */ }
   const last = store.get('open', null);
-  last?.pgn && last.id !== 'sample' ? open(last.id, last.pgn) : open('sample', SAMPLE);
+  if (location.hash === '#partie' && last?.pgn) open(last.id, last.pgn, false); else show('home');
   if (name) fetchPlayer(name, true);
 };
 start();

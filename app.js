@@ -1,7 +1,7 @@
 import { Chess } from './vendor/chess.js';
-import { PIECES } from './pieces.js?v=4';
-import { Engine } from './engine.js?v=4';
-import * as L from './logic.js?v=4';
+import { PIECES } from './pieces.js?v=5';
+import { Engine } from './engine.js?v=5';
+import * as L from './logic.js?v=5';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -43,9 +43,15 @@ function show(v, push) {
   if (v === 'home') drawLibrary();
   if (changed) scrollTo(0, v === 'home' ? homeY : 0);
 }
-$('home').addEventListener('click', () => {
+function goHome() {
   if (history.state?.pushed && location.hash === '#partie') return history.back();
   hist('replaceState', null, '#'); show('home');
+}
+$('home').addEventListener('click', goHome);
+// Logo und Name: immer ganz nach oben auf die Startseite
+$('brand').addEventListener('click', e => {
+  e.preventDefault(); homeY = 0;
+  if (view === 'game') goHome(); else scrollTo({ top: 0, behavior: 'smooth' });
 });
 addEventListener('popstate', () => {
   if (location.hash !== '#partie') return show('home');

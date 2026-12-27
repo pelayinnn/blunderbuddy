@@ -1,8 +1,8 @@
 import { Chess } from './vendor/chess.js';
-import { PIECES } from './pieces.js?v=7';
-import { Engine } from './engine.js?v=7';
-import * as L from './logic.js?v=7';
-import { createLearn } from './learn.js?v=7';
+import { PIECES } from './pieces.js?v=8';
+import { Engine } from './engine.js?v=8';
+import * as L from './logic.js?v=8';
+import { createLearn } from './learn.js?v=8';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -214,7 +214,7 @@ function playLine(moves, ret = vari?.ret ?? cur) {
 /* ---------- Erklärung zum Zug ---------- */
 const chips = (fen, pv, tag) => {
   const line = L.sanLine(fen, pv, 8);
-  return line.map((m, i) => { const f = i ? line[i - 1].fen : fen; return `<button data-line="${tag}" data-n="${i + 1}">${m.color === 'w' || !i ? L.moveNo(f) + ' ' : ''}${L.deSan(m.san)}</button>`; }).join('');
+  return line.map((m, i) => { const f = i ? line[i - 1].fen : fen; return `<button data-line="${tag}" data-n="${i + 1}">${m.color === 'w' || !i ? L.moveNo(f) + ' ' : ''}${m.san}</button>`; }).join('');
 };
 // Karte über dem Brett: Urteil zum aktuellen Zug
 function coach({ cls, title, text, ev, row = '' }) {
@@ -242,7 +242,7 @@ function summary() {
 // Alles zum nächsten Zug steht unter dem Brett und nennt immer, wer dran ist
 function nextMove(fen, pv, tag) {
   const m = pv?.length ? L.sanLine(fen, pv, 1)[0] : null;
-  return m ? `<h3 class="next">Nächster Zug</h3><p>${L.SIDE[m.color]} ist dran und spielt am besten <strong>${L.deSan(m.san)}</strong>.</p><div class="pv">So könnte es weitergehen: ${chips(fen, pv, tag)}</div>` : '';
+  return m ? `<h3 class="next">Nächster Zug</h3><p>${L.SIDE[m.color]} ist dran und spielt am besten <strong>${m.san}</strong>.</p><div class="pv">So könnte es weitergehen: ${chips(fen, pv, tag)}</div>` : '';
 }
 function drawSay() {
   const el = $('say');
@@ -251,8 +251,8 @@ function drawSay() {
     const n = vari.moves.length, e = vari.evals[n], last = vari.moves.at(-1), j = judgeNow();
     const row = '<button data-act="undo">Zurücknehmen</button><button data-act="back" class="main">Zur Partie</button>';
     const x = j && L.brief(last, j, n === 1 ? G.evals[cur] : vari.evals[n - 1], e);
-    coach({ cls: j?.cls, title: `${L.moveNo(last.before)} ${L.deSan(last.san)} ${j ? L.CLASS[j.cls].is : ''}`, ev: e, row,
-      text: x ? x.text + (x.best ? ` Besser war ${L.deSan(x.best.san)}.` : '') : e ? `Gewinnchance für Weiß: ${Math.round(L.winW(e))} %.` : 'Stockfish rechnet …' });
+    coach({ cls: j?.cls, title: `${L.moveNo(last.before)} ${last.san} ${j ? L.CLASS[j.cls].is : ''}`, ev: e, row,
+      text: x ? x.text + (x.best ? ` Besser war ${x.best.san}.` : '') : e ? `Gewinnchance für Weiß: ${Math.round(L.winW(e))} %.` : 'Stockfish rechnet …' });
     el.innerHTML = nextMove(last.fen, e?.pv, 'vari');
     return;
   }
@@ -264,11 +264,11 @@ function drawSay() {
     return;
   }
   const p = G.game.plies[cur - 1], j = G.judged[cur - 1], a = G.evals[cur - 1], b = G.evals[cur];
-  const title = `${L.moveNo(p.before)} ${L.deSan(p.san)}`;
+  const title = `${L.moveNo(p.before)} ${p.san}`;
   if (!j) { coach({ title, text: 'Stockfish rechnet an diesem Zug …' }); el.innerHTML = ''; return; }
   const s = L.brief(p, j, a, b), x = L.explain(p, j, a, b);
   coach({ cls: j.cls, title: `${title} ${L.CLASS[j.cls].is}`, text: s.text, ev: b,
-    row: s.best ? `<button data-line="before" data-n="1">Besser für ${L.SIDE[p.color]}: <strong>${L.deSan(s.best.san)}</strong> ansehen</button>` : '' });
+    row: s.best ? `<button data-line="before" data-n="1">Besser für ${L.SIDE[p.color]}: <strong>${s.best.san}</strong> ansehen</button>` : '' });
   el.innerHTML = `<h3>Warum?</h3><p>${esc(x.text)}</p>`
     + (s.best ? `<div class="pv">Besser für ${L.SIDE[p.color]}: ${chips(p.before, a.pv, 'before')}</div>` : '')
     + nextMove(p.fen, b.pv, 'after');
@@ -305,8 +305,8 @@ async function answer(step) {
     if (e) { good = L.winFor(before, color) - L.winFor(e, color) < 3; vari && (vari.evals[1] = e); }
   }
   t.done = good ? 'right' : 'wrong';
-  t.msg = good ? (before.pv[0] === step.uci ? `${L.deSan(step.san)} ist der beste Zug.` : `${L.deSan(step.san)} ist praktisch genauso gut wie der beste Zug.`)
-    : e ? `${L.deSan(step.san)} senkt die Gewinnchance von ${Math.round(L.winFor(before, color))} % auf ${Math.round(L.winFor(e, color))} %.` : 'Das konnte Stockfish gerade nicht bewerten.';
+  t.msg = good ? (before.pv[0] === step.uci ? `${step.san} ist der beste Zug.` : `${step.san} ist praktisch genauso gut wie der beste Zug.`)
+    : e ? `${step.san} senkt die Gewinnchance von ${Math.round(L.winFor(before, color))} % auf ${Math.round(L.winFor(e, color))} %.` : 'Das konnte Stockfish gerade nicht bewerten.';
   drawPos();
 }
 function drawTrain() {
@@ -314,8 +314,8 @@ function drawTrain() {
   const x = L.explain(p, G.judged[i], G.evals[i], G.evals[i + 1]);
   const next = more ? '<button class="main" data-act="nextq">Nächste Aufgabe</button>' : '', quit = '<button data-act="quit">Übung beenden</button>';
   const head = { wait: 'Stockfish prüft …', right: 'Richtig', wrong: 'Noch nicht', shown: 'Lösung' }[t.done] || `${p.color === 'w' ? 'Weiß' : 'Schwarz'} am Zug`;
-  let body = `<p>In der Partie kam hier ${L.deSan(p.san)}${L.CLASS[G.judged[i].cls].mark}. Finde einen besseren Zug.</p>`;
-  if (t.done === 'right' || t.done === 'shown') body = `<p>${t.msg ? t.msg + ' ' : ''}${x.missed ? esc(x.missed.text) + '.' : ''}</p><div class="pv">Lösung: ${L.sanLine(p.before, best, 6).map(m => L.deSan(m.san)).join(' ')}</div>`;
+  let body = `<p>In der Partie kam hier ${p.san}${L.CLASS[G.judged[i].cls].mark}. Finde einen besseren Zug.</p>`;
+  if (t.done === 'right' || t.done === 'shown') body = `<p>${t.msg ? t.msg + ' ' : ''}${x.missed ? esc(x.missed.text) + '.' : ''}</p><div class="pv">Lösung: ${L.sanLine(p.before, best, 6).map(m => m.san).join(' ')}</div>`;
   if (t.done === 'wrong') body = `<p>${t.msg}</p>`;
   const act = t.done === 'wrong' ? '<button class="main" data-act="again">Nochmal versuchen</button><button data-act="solve">Lösung zeigen</button>' : t.done === 'wait' ? '' : t.done ? next : '<button data-act="solve">Lösung zeigen</button>';
   $('coach').className = '';
@@ -329,7 +329,7 @@ function drawMoves() {
     const no = parseInt(ps[i].before.split(' ')[5]);
     h += `<li><span>${no}</span>`;
     if (ps[i].color === 'b') h += '<span>…</span>';
-    do { h += `<button data-i="${i + 1}">${L.deSan(ps[i].san)}<em></em></button>`; i++; } while (i < ps.length && ps[i].color === 'b');
+    do { h += `<button data-i="${i + 1}">${ps[i].san}<em></em></button>`; i++; } while (i < ps.length && ps[i].color === 'b');
     h += '</li>';
   }
   $('moves').innerHTML = h; markMoves();

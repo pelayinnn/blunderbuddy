@@ -1,8 +1,8 @@
 // Eröffnungen lernen: Übersicht, Durchgehen mit Erklärungen, Testen am Brett und Eröffnungen erkennen.
 import { Chess } from './vendor/chess.js';
-import { PIECES } from './pieces.js?v=7';
-import { deSan, moveNo, SIDE, epd } from './logic.js?v=7';
-import { OPENINGS, EXTRA, MARK } from './learn-data.js?v=7';
+import { PIECES } from './pieces.js?v=8';
+import { moveNo, SIDE, epd } from './logic.js?v=8';
+import { OPENINGS, EXTRA, MARK } from './learn-data.js?v=8';
 
 const PIECE = { p: 'Bauer', n: 'Springer', b: 'Läufer', r: 'Turm', q: 'Dame', k: 'König' };
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -17,7 +17,7 @@ function build(o) {
     const plies = l.moves.map(x => {
       const i = x.indexOf(' '), m = c.move(i < 0 ? x : x.slice(0, i));
       if (i > 0) notes[m.after] = x.slice(i + 1);
-      return { san: deSan(m.san), from: m.from, to: m.to, color: m.color, before: m.before, fen: m.after, note: notes[m.after] || '' };
+      return { san: m.san, from: m.from, to: m.to, color: m.color, before: m.before, fen: m.after, note: notes[m.after] || '' };
     });
     return { id: `${o.id}/${n + 1}`, o, n, name: l.name, plan: l.plan, plies, fens: [start, ...plies.map(p => p.fen)] };
   });
@@ -175,7 +175,7 @@ export function createLearn({ store, hist, show, book, games }) {
     const c = new Chess(fenNow()); let m;
     try { m = c.move({ from, to, promotion: 'q' }); } catch { return false; }
     sel = null;
-    const want = S.line.plies[S.i], san = deSan(m.san);
+    const want = S.line.plies[S.i], san = m.san;
     if (m.after === want.fen) { if (S.mode === 'learn') go(S.i + 1); else right(); return true; }
     // Ein anderer Zug kann trotzdem gut sein: Bekannte Eröffnungszüge gelten nicht als Fehler
     const sibling = S.line.o.lines.find(l => l !== S.line && l.fens[S.i + 1] && epd(l.fens[S.i + 1]) === epd(m.after)), known = sibling || book().get(epd(m.after));

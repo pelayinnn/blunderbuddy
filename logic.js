@@ -8,7 +8,6 @@ const den = t => (t === 'q' ? 'die Dame' : 'den ' + NAME[t]);
 const cap = s => s[0].toUpperCase() + s.slice(1);
 export const SIDE = { w: 'Weiß', b: 'Schwarz' };
 export const other = c => (c === 'w' ? 'b' : 'w');
-export const deSan = s => s.replace(/[QRBN]/g, c => ({ Q: 'D', R: 'T', B: 'L', N: 'S' })[c]);
 export const epd = fen => fen.split(' ').slice(0, 4).join(' ');
 
 /* ---------- Partien lesen ---------- */
@@ -44,35 +43,35 @@ const FAMILIES = [
   ['Sicilian Defense', 'Sizilianische Verteidigung', 'Weiß nutzt den Entwicklungsvorsprung und greift meist am Königsflügel an.', 'Schwarz spielt auf der halboffenen c-Linie und bereitet d5 oder b5 vor.'],
   ['French Defense', 'Französische Verteidigung', 'Weiß hält den Raumvorteil im Zentrum und spielt am Königsflügel.', 'Schwarz greift die Bauernkette mit c5 und später f6 an. Problemfigur ist der Läufer auf c8.'],
   ['Caro-Kann Defense', 'Caro-Kann-Verteidigung', 'Weiß nutzt den Raum im Zentrum und entwickelt schnell.', 'Schwarz bringt den Läufer nach f5 oder g4, bevor e6 kommt, und steht sehr stabil.'],
-  ['Italian Game', 'Italienische Partie', 'Weiß zielt mit Lc4 auf f7 und bereitet c3 mit d4 vor.', 'Schwarz entwickelt mit Sf6 und Lc5, rochiert früh und sucht den Vorstoß d5.'],
+  ['Italian Game', 'Italienische Partie', 'Weiß zielt mit Bc4 auf f7 und bereitet c3 mit d4 vor.', 'Schwarz entwickelt mit Nf6 und Bc5, rochiert früh und sucht den Vorstoß d5.'],
   ['Ruy Lopez', 'Spanische Partie', 'Weiß drückt auf den Springer c6 und den Bauern e5 und baut mit c3 und d4 ein Zentrum.', 'Schwarz vertreibt den Läufer mit a6 und b5 und hält e5.'],
-  ['Scotch Game', 'Schottische Partie', 'Weiß öffnet mit d4 sofort das Zentrum und bekommt freies Figurenspiel.', 'Schwarz greift den Springer d4 und den Bauern e4 mit Lc5 und Sf6 an.'],
-  ['Four Knights Game', 'Vierspringerspiel', 'Weiß entwickelt ruhig und öffnet später mit d4.', 'Schwarz kann symmetrisch bleiben oder mit Sd4 aktiv werden.'],
-  ['Petrov', 'Russische Verteidigung', 'Weiß holt nach dem Bauerntausch auf e5 und e4 Entwicklungstempi heraus.', 'Schwarz spielt erst d6, dann Sxe4. Sofort zurückschlagen verliert Material.'],
+  ['Scotch Game', 'Schottische Partie', 'Weiß öffnet mit d4 sofort das Zentrum und bekommt freies Figurenspiel.', 'Schwarz greift den Springer d4 und den Bauern e4 mit Bc5 und Nf6 an.'],
+  ['Four Knights Game', 'Vierspringerspiel', 'Weiß entwickelt ruhig und öffnet später mit d4.', 'Schwarz kann symmetrisch bleiben oder mit Nd4 aktiv werden.'],
+  ['Petrov', 'Russische Verteidigung', 'Weiß holt nach dem Bauerntausch auf e5 und e4 Entwicklungstempi heraus.', 'Schwarz spielt erst d6, dann Nxe4. Sofort zurückschlagen verliert Material.'],
   ['Philidor Defense', 'Philidor-Verteidigung', 'Weiß nimmt mit d4 das Zentrum und hat mehr Raum.', 'Schwarz steht fest, muss aber auf Enge und auf das Feld f7 achten.'],
   ["King's Gambit", 'Königsgambit', 'Weiß opfert den f-Bauern für die offene f-Linie und das Zentrum.', 'Schwarz nimmt an und gibt den Bauern im richtigen Moment mit d5 zurück.'],
-  ['Vienna Game', 'Wiener Partie', 'Weiß bereitet mit Sc3 den Vorstoß f4 vor.', 'Schwarz antwortet auf f4 meistens am besten mit d5.'],
-  ["Bishop's Opening", 'Läuferspiel', 'Weiß zielt früh auf f7 und behält f4 in Reserve.', 'Schwarz entwickelt mit Sf6 und bereitet c6 mit d5 vor.'],
-  ['Scandinavian Defense', 'Skandinavische Verteidigung', 'Weiß gewinnt mit Sc3 ein Tempo gegen die Dame.', 'Schwarz entwickelt den Läufer c8 vor e6 und baut mit c6 auf.'],
-  ['Pirc Defense', 'Pirc-Verteidigung', 'Weiß besetzt das Zentrum und kann mit Le3, Dd2 und Lh6 angreifen.', 'Schwarz lässt das Zentrum zu und greift es später mit e5 oder c5 an.'],
+  ['Vienna Game', 'Wiener Partie', 'Weiß bereitet mit Nc3 den Vorstoß f4 vor.', 'Schwarz antwortet auf f4 meistens am besten mit d5.'],
+  ["Bishop's Opening", 'Läuferspiel', 'Weiß zielt früh auf f7 und behält f4 in Reserve.', 'Schwarz entwickelt mit Nf6 und bereitet c6 mit d5 vor.'],
+  ['Scandinavian Defense', 'Skandinavische Verteidigung', 'Weiß gewinnt mit Nc3 ein Tempo gegen die Dame.', 'Schwarz entwickelt den Läufer c8 vor e6 und baut mit c6 auf.'],
+  ['Pirc Defense', 'Pirc-Verteidigung', 'Weiß besetzt das Zentrum und kann mit Be3, Qd2 und Bh6 angreifen.', 'Schwarz lässt das Zentrum zu und greift es später mit e5 oder c5 an.'],
   ['Modern Defense', 'Moderne Verteidigung', 'Weiß baut ein breites Zentrum und entwickelt schnell.', 'Schwarz drückt mit dem Läufer g7 auf d4 und spielt c5 oder e5.'],
   ['Alekhine Defense', 'Aljechin-Verteidigung', 'Weiß gewinnt Raum, indem der Springer vertrieben wird.', 'Schwarz lockt die Bauern vor und greift sie dann mit d6 und c5 an.'],
-  ["Queen's Gambit Declined", 'Abgelehntes Damengambit', 'Weiß übt mit Lg5 und dem Tausch auf d5 Druck aus und spielt am Damenflügel.', 'Schwarz hält d5 und befreit sich mit c5.'],
-  ["Queen's Gambit Accepted", 'Angenommenes Damengambit', 'Weiß holt den Bauern mit Lxc4 zurück und nutzt das Zentrum.', 'Schwarz versucht nicht, den Bauern zu halten, sondern spielt c5.'],
+  ["Queen's Gambit Declined", 'Abgelehntes Damengambit', 'Weiß übt mit Bg5 und dem Tausch auf d5 Druck aus und spielt am Damenflügel.', 'Schwarz hält d5 und befreit sich mit c5.'],
+  ["Queen's Gambit Accepted", 'Angenommenes Damengambit', 'Weiß holt den Bauern mit Bxc4 zurück und nutzt das Zentrum.', 'Schwarz versucht nicht, den Bauern zu halten, sondern spielt c5.'],
   ["Queen's Gambit", 'Damengambit', 'Weiß bietet den c-Bauern an, um das Zentrum zu gewinnen.', 'Schwarz stützt d5 mit e6 oder c6 oder nimmt auf c4.'],
   ['Semi-Slav Defense', 'Halbslawische Verteidigung', 'Weiß strebt den Vorstoß e4 an.', 'Schwarz nimmt auf c4 und gewinnt mit b5 und c5 Raum.'],
   ['Slav Defense', 'Slawische Verteidigung', 'Weiß spielt gegen d5 und bereitet e4 vor.', 'Schwarz stützt d5 mit c6 und hält den Läufer c8 frei.'],
   ["King's Indian Defense", 'Königsindische Verteidigung', 'Weiß spielt mit c5 am Damenflügel.', 'Schwarz spielt e5 und greift mit f5 am Königsflügel an.'],
   ['Nimzo-Indian Defense', 'Nimzoindische Verteidigung', 'Weiß bekommt oft das Läuferpaar und will e4 durchsetzen.', 'Schwarz verhindert e4 und spielt gegen Doppelbauern auf der c-Linie.'],
-  ["Queen's Indian Defense", 'Damenindische Verteidigung', 'Weiß kämpft mit g3 und Lg2 um die lange Diagonale.', 'Schwarz kontrolliert e4 mit dem Läufer auf b7.'],
-  ['Grünfeld Defense', 'Grünfeld-Verteidigung', 'Weiß baut ein großes Zentrum.', 'Schwarz greift dieses Zentrum mit c5 und Lg7 an.'],
+  ["Queen's Indian Defense", 'Damenindische Verteidigung', 'Weiß kämpft mit g3 und Bg2 um die lange Diagonale.', 'Schwarz kontrolliert e4 mit dem Läufer auf b7.'],
+  ['Grünfeld Defense', 'Grünfeld-Verteidigung', 'Weiß baut ein großes Zentrum.', 'Schwarz greift dieses Zentrum mit c5 und Bg7 an.'],
   ['Benoni Defense', 'Benoni-Verteidigung', 'Weiß nutzt den Raum und stößt mit e5 vor.', 'Schwarz spielt mit b5 am Damenflügel und auf der e-Linie.'],
   ['Benko Gambit', 'Wolga-Gambit', 'Weiß nimmt den Bauern und muss danach genau verteidigen.', 'Schwarz bekommt für den Bauern Druck auf der a- und b-Linie.'],
-  ['Dutch Defense', 'Holländische Verteidigung', 'Weiß spielt g3 und Lg2 und sucht den Vorstoß e4.', 'Schwarz kontrolliert e4 und greift am Königsflügel an. Der König steht dabei etwas offen.'],
-  ['London System', 'Londoner System', 'Weiß baut mit Lf4, e3 und c3 auf und besetzt oft e5.', 'Schwarz spielt früh c5 und Db6 gegen den Bauern b2.'],
+  ['Dutch Defense', 'Holländische Verteidigung', 'Weiß spielt g3 und Bg2 und sucht den Vorstoß e4.', 'Schwarz kontrolliert e4 und greift am Königsflügel an. Der König steht dabei etwas offen.'],
+  ['London System', 'Londoner System', 'Weiß baut mit Bf4, e3 und c3 auf und besetzt oft e5.', 'Schwarz spielt früh c5 und Qb6 gegen den Bauern b2.'],
   ['English Opening', 'Englische Eröffnung', 'Weiß kontrolliert d5 von der Seite und spielt am Damenflügel.', 'Schwarz nimmt mit e5 Raum oder spielt symmetrisch c5.'],
   ['Catalan Opening', 'Katalanische Eröffnung', 'Weiß drückt mit dem Läufer g2 auf die lange Diagonale.', 'Schwarz nimmt auf c4 oder befreit sich mit c5.'],
-  ['Englund Gambit', 'Englund-Gambit', 'Weiß nimmt auf e5 und entwickelt sauber. Vorsicht vor Fallen mit Db4+.', 'Schwarz hofft auf Fallen, das Gambit gilt als nicht ganz korrekt.'],
+  ['Englund Gambit', 'Englund-Gambit', 'Weiß nimmt auf e5 und entwickelt sauber. Vorsicht vor Fallen mit Qb4+.', 'Schwarz hofft auf Fallen, das Gambit gilt als nicht ganz korrekt.'],
   ["King's Pawn Game", 'Königsbauernspiel', 'Weiß entwickelt schnell und sichert das Zentrum.', 'Schwarz entwickelt schnell und achtet auf f7.'],
   ["Queen's Pawn Game", 'Damenbauernspiel', 'Weiß baut ruhig auf und bereitet c4 oder e4 vor.', 'Schwarz fordert das Zentrum mit c5 heraus.'],
   ['Zukertort Opening', 'Zukertort-Eröffnung', 'Weiß bleibt flexibel und kann in viele Systeme übergehen.', 'Schwarz nimmt mit d5 Platz im Zentrum.'],
@@ -105,7 +104,7 @@ export function terminal(fen) {
 }
 
 const BOOK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M1 3c3-1 5-.6 6.5.7v9.5C6 12 4 11.7 1 12.5zM15 3c-3-1-5-.6-6.5.7v9.5C10 12 12 11.7 15 12.5z"/></svg>';
-// mark: Schachzeichen hinter dem Zug, icon: Zeichen in der Plakette, is: „Sf3 ist …“
+// mark: Schachzeichen hinter dem Zug, icon: Zeichen in der Plakette, is: „Nf3 ist …“
 export const CLASS = {
   book: { name: 'Buchzug', many: 'Buchzüge', mark: '', icon: BOOK, is: 'ist ein Buchzug' },
   best: { name: 'Bester Zug', many: 'Beste Züge', mark: '', icon: '★\uFE0E', is: 'ist der beste Zug' },
@@ -252,12 +251,12 @@ export function explain(ply, j, before, after) {
   const missed = findTactic(ply.before, before.pv, before), punish = isError(j.cls) ? findTactic(ply.fen, after.pv, after) : null;
   if (isError(j.cls)) {
     parts.push(`Die Gewinnchance fällt von ${pct(winFor(before, ply.color))} auf ${pct(winFor(after, ply.color))}.`);
-    if (best) parts.push(`Besser für ${SIDE[ply.color]} war ${deSan(best.san)}.` + (missed ? ` ${cap(missed.text)}.` : ''));
-    if (punish) { const r = sanLine(ply.fen, after.pv, 1)[0]; parts.push(`Danach kann ${SIDE[other(ply.color)]} ${deSan(r.san)} spielen. ${cap(punish.text)}.`); }
+    if (best) parts.push(`Besser für ${SIDE[ply.color]} war ${best.san}.` + (missed ? ` ${cap(missed.text)}.` : ''));
+    if (punish) { const r = sanLine(ply.fen, after.pv, 1)[0]; parts.push(`Danach kann ${SIDE[other(ply.color)]} ${r.san} spielen. ${cap(punish.text)}.`); }
   } else if (j.cls === 'book') parts.push('Bekannter Eröffnungszug.');
   else if (j.cls === 'best') parts.push(missed && !best && SHARP.has(missed.key) ? `Stark gesehen. ${cap(missed.text)}.` : 'Auch Stockfish spielt hier so.');
   else if (best) {
-    parts.push(j.cls === 'excellent' ? `Fast gleichwertig mit ${deSan(best.san)}, dem Vorschlag von Stockfish.` : `Solide. Noch etwas genauer war ${deSan(best.san)}.`);
+    parts.push(j.cls === 'excellent' ? `Fast gleichwertig mit ${best.san}, dem Vorschlag von Stockfish.` : `Solide. Noch etwas genauer war ${best.san}.`);
     if (missed && SHARP.has(missed.key)) parts.push(`${cap(missed.text)}.`);
   }
   return { text: parts.join(' '), missed: best ? missed : null, punish };
@@ -280,7 +279,7 @@ export function brief(ply, j, before, after) {
 /* ---------- Fazit einer Partie ---------- */
 export function lessons(game, evals, judged, opening, color, who) {
   const out = [], mine = judged.map((j, i) => ({ ...j, i, p: game.plies[i] })).filter(x => x.p.color === color);
-  const errs = mine.filter(x => isError(x.cls)), no = x => moveNo(x.p.before) + ' ' + deSan(x.p.san);
+  const errs = mine.filter(x => isError(x.cls)), no = x => moveNo(x.p.before) + ' ' + x.p.san;
   const worst = [...errs].sort((a, b) => b.loss - a.loss)[0];
   if (worst) {
     const e = explain(worst.p, worst, evals[worst.i], evals[worst.i + 1]);
@@ -288,7 +287,7 @@ export function lessons(game, evals, judged, opening, color, who) {
   } else out.push({ head: 'Saubere Partie', text: `${who} hat keinen Zug gespielt, der die Gewinnchance um 5 Prozentpunkte oder mehr senkt.` });
   if (opening) {
     const x = game.plies[opening.ply], ev = evals[Math.min(opening.ply + 1, evals.length - 1)];
-    const dev = x ? `Mit ${moveNo(x.before)} ${deSan(x.san)} verlässt ${x.color === 'w' ? 'Weiß' : 'Schwarz'} die bekannten Varianten (Bewertung ${evalText(ev)}).` : 'Die ganze Partie folgt bekannten Varianten.';
+    const dev = x ? `Mit ${moveNo(x.before)} ${x.san} verlässt ${x.color === 'w' ? 'Weiß' : 'Schwarz'} die bekannten Varianten (Bewertung ${evalText(ev)}).` : 'Die ganze Partie folgt bekannten Varianten.';
     const plan = color === 'w' ? opening.white : opening.black;
     out.push({ head: opening.name, text: dev + (plan ? ' Zum Merken: ' + plan : ''), ply: x ? opening.ply + 1 : undefined });
   }

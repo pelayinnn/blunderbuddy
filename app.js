@@ -1,8 +1,10 @@
 import { Chess } from './vendor/chess.js';
-import { PIECES } from './pieces.js?v=8';
-import { Engine } from './engine.js?v=8';
-import * as L from './logic.js?v=8';
-import { createLearn } from './learn.js?v=8';
+import { PIECES } from './pieces.js?v=9';
+import { Engine } from './engine.js?v=9';
+import * as L from './logic.js?v=9';
+import { createLearn } from './learn.js?v=9';
+import { createReview } from './review.js?v=9';
+import { gameFacts } from './mistakes.js?v=9';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -29,35 +31,45 @@ let name = store.get('name', '');            // Spielername, dessen Partien geze
 let games = store.get('games', []);          // [{id,pgn,white,black,result,date,tc,url,opening,color}]
 let results = store.get('results', {});      // id -> kompakte Bewertungen
 let nodes = store.get('nodes', 150000);
-let months = [], shown = 25, batch = null;
+const FIRST = 10;                            // so viele Partien stehen zuerst auf der Startseite
+let months = [], shown = FIRST, batch = null;
+let todo = [];                               // Partien, die noch im Hintergrund ausgewertet werden
 let G = null;                                // geöffnete Partie: {id,game,evals,judged,opening,me}
 let cur = 0, vari = null, flip = false, sel = null, train = null, run = 0;
 
 /* ---------- Startseite und Partieansicht ---------- */
-let view = 'home', homeY = 0;
+let view = 'home', homeY = 0, from = 'home', reviewY = 0;
 const hist = (fn, state, hash) => { try { history[fn](state, '', hash); return true; } catch { return false; } }; // eingebettet nicht überall erlaubt
 function show(v, push) {
   if (view === 'home' && v !== 'home') homeY = scrollY;
+  if (view === 'review' && v === 'game') reviewY = scrollY;
   const changed = v !== view;
+  if (changed && v === 'game') from = view === 'review' ? 'review' : 'home';
+  if (changed && view === 'game' && train) { train = null; vari = null; }
   view = v; document.body.dataset.view = v;
-  if (v === 'game') $('home').textContent = '‹ Partien';
+  if (v === 'game') $('home').textContent = from === 'review' ? '‹ Analyse' : '‹ Partien';
+  if (v === 'review') $('home').textContent = '‹ Start';
   if (push && changed && v === 'game') hist('pushState', { pushed: true }, '#partie');
   if (v === 'home') { drawLibrary(); learn.teaser(); }
-  if (changed) scrollTo(0, v === 'home' ? homeY : 0);
+  if (v === 'review') review.draw();
+  if (changed) scrollTo(0, v === 'home' ? homeY : v === 'review' ? reviewY : 0);
 }
 function goHome() {
   if (view === 'learn') return learn.back();
   if (history.state?.pushed && location.hash === '#partie') return history.back();
+  if (view === 'review' && history.state?.pushed && location.hash === '#analyse') return history.back();
+  if (view === 'game' && from === 'review') { hist('replaceState', null, '#analyse'); return show('review'); }
   hist('replaceState', null, '#'); show('home');
 }
 $('home').addEventListener('click', goHome);
 // Logo und Name: immer ganz nach oben auf die Startseite
 $('brand').addEventListener('click', e => {
   e.preventDefault(); homeY = 0;
-  if (view === 'game') goHome(); else if (view === 'learn') { hist('pushState', null, '#'); show('home'); } else scrollTo({ top: 0, behavior: 'smooth' });
+  if (view === 'game' && from === 'home') goHome(); else if (view !== 'home') { hist('pushState', null, '#'); show('home'); } else scrollTo({ top: 0, behavior: 'smooth' });
 });
 addEventListener('popstate', () => {
   if (location.hash.startsWith('#lernen')) return learn.route(location.hash);
+  if (location.hash === '#analyse') return show('review');
   if (location.hash !== '#partie') return show('home');
   const last = store.get('open', null);
   if (G) { show('game'); drawAll(); } else if (last?.pgn) open(last.id, last.pgn, false);
@@ -67,19 +79,36 @@ addEventListener('popstate', () => {
 const learn = createLearn({ store, hist, show, book: () => book, games: () => games.map(g => [g.family, colorIn(g)]) });
 $('teach-open').addEventListener('click', () => learn.nav('#lernen'));
 
+/* ---------- Häufige Fehler (review.js) ---------- */
+const review = createReview({
+  esc, seen, stop: () => stopBatch(), phases: L.PHASE, learn: () => learn.nav('#lernen'), home: () => { hist('replaceState', null, '#'); show('home'); $('player').focus(); },
+  data: () => { const mine = games.filter(colorIn); return { mine, batch, done: mine.map(g => ({ g, facts: stats(g)?.facts, outcome: outcome(g) })).filter(x => x.facts) }; },
+  start: n => { todo = games.filter(g => colorIn(g) && !results[g.id]).slice(0, n); runBatch(); },
+  openAt: (id, ply) => { const g = games.find(x => x.id === id); if (g) { open(g.id, g.pgn); go(ply); } },
+  practise: list => { const l = list.filter(x => results[x.id]); if (!l.length) return; const g = games.find(x => x.id === l[0].id); open(g.id, g.pgn); train = { list: l, n: 0, many: true }; trainAt(0); },
+});
+function openReview() { reviewY = 0; review.reset(); hist('pushState', { pushed: true }, '#analyse'); show('review'); }
+for (const id of ['review-open', 'review-top']) $(id).addEventListener('click', openReview);
+
 /* ---------- Partie öffnen und analysieren ---------- */
 const uci = (g, i) => g.plies.slice(0, i).map(p => p.uci);
 const myColor = h => (name && h.White?.toLowerCase() === name.toLowerCase() ? 'w' : name && h.Black?.toLowerCase() === name.toLowerCase() ? 'b' : null);
 
-function open(id, pgn, push = true) {
-  let game;
-  try { game = L.parseGame(pgn); } catch { return note('Diese Partie konnte nicht gelesen werden.'); }
+function load(id, pgn) {
+  const game = L.parseGame(pgn);
   G = { id, pgn, game, evals: [], judged: [], opening: L.openingOf(game, book), me: myColor(game.headers) };
-  flip = G.me === 'b'; cur = 0; vari = null; sel = null; train = null;
   store.set('open', { id, pgn });
-  show('game', push);
   const saved = results[id];
-  if (saved?.length === game.fens.length) { G.evals = saved.map(unpack); judgeAll(); } else analyse();
+  if (saved?.length !== game.fens.length) return false;
+  G.evals = saved.map(unpack); judgeAll();
+  return true;
+}
+function open(id, pgn, push = true) {
+  let known;
+  try { known = load(id, pgn); } catch { return note('Diese Partie konnte nicht gelesen werden.'); }
+  flip = G.me === 'b'; cur = 0; vari = null; sel = null; train = null;
+  show('game', push);
+  if (!known) analyse();
   drawAll();
 }
 const pack = e => [e.mate ?? null, e.cp ?? null, (e.pv || []).slice(0, 8).join(' '), e.won ?? 0];
@@ -105,6 +134,7 @@ async function analyse() {
     })));
     save(g.id, g.evals);
     if (g === G) { judgeAll(); drawAll(); }
+    if (my === run && todo.length) runBatch(); // unterbrochene Auswertung fortsetzen
   } catch (e) {
     if (my === run && engine.failed) $('progress').textContent = 'Stockfish konnte in diesem Browser nicht starten. Bitte lade die Seite neu oder öffne sie in einem aktuellen Chrome, Edge, Firefox oder Safari.';
   }
@@ -285,15 +315,17 @@ for (const id of ['coach', 'say']) $(id).addEventListener('click', e => {
   if (act === 'solve') { train.done = 'shown'; vari = null; drawPos(); }
   if (act === 'again') { train.done = null; train.msg = ''; vari = null; drawPos(); }
   if (act === 'nextq') trainAt(train.n + 1);
-  if (act === 'quit') { const i = train.list[train.n]; train = null; vari = null; go(i + 1); }
+  if (act === 'quit') { const { i } = train.list[train.n], many = train.many; train = null; vari = null; if (many) goHome(); else go(i + 1); }
 });
 
 /* ---------- Fehler üben ---------- */
 const errorList = () => G.judged.map((j, i) => (j && (j.cls === 'mistake' || j.cls === 'blunder' || j.cls === 'inacc') && (!G.me || G.game.plies[i].color === G.me) ? i : -1)).filter(i => i >= 0);
-$('train').addEventListener('click', () => { train = { list: errorList(), n: 0 }; trainAt(0); scrollTo(0, 0); });
+$('train').addEventListener('click', () => { train = { list: errorList().map(i => ({ id: G.id, i })), n: 0 }; trainAt(0); scrollTo(0, 0); });
 function trainAt(n) {
-  train = { list: train.list, n, done: null, msg: '' }; vari = null; sel = null;
-  cur = train.list[n]; flip = G.game.plies[cur].color === 'b'; drawPos();
+  const { list, many } = train, x = list[n];
+  if (x.id !== G.id) { const g = games.find(y => y.id === x.id); if (!g || !load(g.id, g.pgn)) return; }
+  train = { list, n, many, done: null, msg: '' }; vari = null; sel = null;
+  cur = x.i; flip = G.game.plies[cur].color === 'b'; if (many) drawAll(); else drawPos();
 }
 async function answer(step) {
   const t = train, before = G.evals[cur], color = step.color;
@@ -310,7 +342,7 @@ async function answer(step) {
   drawPos();
 }
 function drawTrain() {
-  const t = train, i = t.list[t.n], p = G.game.plies[i], best = G.evals[i].pv, more = t.n + 1 < t.list.length;
+  const t = train, { i } = t.list[t.n], p = G.game.plies[i], best = G.evals[i].pv, more = t.n + 1 < t.list.length;
   const x = L.explain(p, G.judged[i], G.evals[i], G.evals[i + 1]);
   const next = more ? '<button class="main" data-act="nextq">Nächste Aufgabe</button>' : '', quit = '<button data-act="quit">Übung beenden</button>';
   const head = { wait: 'Stockfish prüft …', right: 'Richtig', wrong: 'Noch nicht', shown: 'Lösung' }[t.done] || `${p.color === 'w' ? 'Weiß' : 'Schwarz'} am Zug`;
@@ -428,8 +460,8 @@ async function fetchPlayer(n, quiet) {
     try { await loadMore(my, games.length ? 1 : 15); } catch (err) { if (!games.length) throw err; }
     if (my !== job) return;
     if (!games.length) return say(`Keine normalen Schachpartien von ${esc(n)} gefunden.`);
-    if (!quiet) $('import').hidden = true;
-    drawLibrary();
+    if (!quiet) { $('import').hidden = true; scrollTo(0, 0); }
+    drawLibrary(); if (view === 'review') review.draw();
   } catch (err) {
     if (my !== job || quiet) return;
     if (!(err instanceof TypeError)) return note('Beim Lesen der Partien ist etwas schiefgegangen. Bitte versuche es noch einmal.');
@@ -442,8 +474,8 @@ async function fetchPlayer(n, quiet) {
   }
 }
 function setPlayer(n) {
-  if (n.toLowerCase() !== name.toLowerCase()) { games = []; store.set('games', games); }
-  months = []; pending = []; name = n; store.set('name', n); shown = 25;
+  if (n.toLowerCase() !== name.toLowerCase()) { games = []; store.set('games', games); todo = []; review.reset(); }
+  months = []; pending = []; name = n; store.set('name', n); shown = FIRST;
 }
 // Neueste zuerst nachladen, bis mindestens `want` neue Partien da sind. want 1: nur das neueste Paket prüfen
 async function loadMore(my, want) {
@@ -520,73 +552,81 @@ addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.len
 const colorIn = g => (name && g.white?.toLowerCase() === name.toLowerCase() ? 'w' : name && g.black?.toLowerCase() === name.toLowerCase() ? 'b' : null);
 const outcome = g => { const c = colorIn(g); return g.result === '1/2-1/2' ? 'draw' : !c || g.result === '*' ? '' : (g.result === '1-0') === (c === 'w') ? 'win' : 'loss'; };
 const cache = new Map();
-function stats(g) {
-  const r = results[g.id]; if (!r) return null;
-  if (cache.has(r)) return cache.get(r);
-  const game = L.parseGame(g.pgn), evals = r.map(unpack), o = L.openingOf(game, book);
+// Gespeicherte Partie mit Bewertungen und Urteilen
+function seen(g) {
+  const game = L.parseGame(g.pgn), evals = results[g.id].map(unpack), bookPly = L.openingOf(game, book)?.ply || 0;
   if (evals.length !== game.fens.length) return null;
-  const judged = game.plies.map((p, i) => L.judge(p, i, evals[i], evals[i + 1], o?.ply || 0)), c = colorIn(g), s = { acc: {}, phase: {}, motifs: [], elo: c && L.gameElo(game, judged, c)?.elo };
+  return { game, evals, bookPly, judged: game.plies.map((p, i) => L.judge(p, i, evals[i], evals[i + 1], bookPly)) };
+}
+function stats(g) {
+  const r = results[g.id], c = colorIn(g); if (!r) return null;
+  if (cache.get(r)?.c === c) return cache.get(r);
+  const x = seen(g); if (!x) return null;
+  const { game, evals, judged } = x, s = { c, acc: {}, elo: c && L.gameElo(game, judged, c)?.elo, facts: c && gameFacts(game, evals, judged, c, x.bookPly) };
   for (const k of 'wb') s.acc[k] = L.accuracy(evals, judged, game.plies, k);
-  judged.forEach((j, i) => {
-    if (game.plies[i].color !== c) return;
-    const p = (s.phase[j.phase] ||= [0, 0]); p[0] += j.loss; p[1]++;
-    if (L.isError(j.cls)) { const x = L.explain(game.plies[i], j, evals[i], evals[i + 1]); if (x.missed) s.motifs.push(x.missed.key); }
-  });
   cache.set(r, s); return s;
 }
 function drawLibrary() {
+  const mine = games.filter(colorIn);
   $('lib-title').textContent = name ? `Partien von ${name}` : 'Eigene Partien';
-  if (!games.length) { $('trend').innerHTML = ''; $('games').innerHTML = ''; $('lib-tools').innerHTML = '<p>Gib oben einen Chess.com-Spielernamen ein. Hier erscheinen dann alle Partien mit Eröffnungsbilanz und den häufigsten Fehlern.</p><button data-act="sample">Beispielpartie ansehen</button>'; return; }
-  const mine = games.filter(colorIn), done = mine.map(g => [g, stats(g)]).filter(x => x[1]);
+  document.body.classList.toggle('has-games', !!games.length);
+  $('review-top').hidden = !mine.length;
+  if (view === 'home') review.teaser();
+  if (!games.length) { $('trend').innerHTML = ''; $('games').innerHTML = ''; $('lib-tools').innerHTML = '<p>Gib oben einen Chess.com-Spielernamen ein. Hier erscheinen dann sofort die letzten Partien.</p><button data-act="sample">Beispielpartie ansehen</button>'; return; }
   let t = '';
   for (const [c, label] of [['w', 'Eröffnungen mit Weiß'], ['b', 'Eröffnungen mit Schwarz']]) {
     const by = {}; mine.filter(g => colorIn(g) === c && g.family).forEach(g => { const b = (by[g.family] ||= { n: 0, win: 0, draw: 0, loss: 0 }); b.n++; const o = outcome(g); if (o) b[o]++; });
     const top = Object.entries(by).sort((a, b) => b[1].n - a[1].n).slice(0, 5);
     if (top.length) t += `<div class="bars"><h3>${label}</h3>${top.map(([f, b]) => `<div><span>${esc(f)}</span><u><i style="width:${(b.win / b.n) * 100}%"></i><i style="width:${(b.draw / b.n) * 100}%"></i><i class="h" style="width:${(b.loss / b.n) * 100}%"></i></u><span>${b.win} S, ${b.draw} R, ${b.loss} V</span></div>`).join('')}</div>`;
   }
-  if (done.length) {
-    const ph = {}, mo = {}; done.forEach(([, s]) => { Object.entries(s.phase).forEach(([k, [l, n]]) => { const p = (ph[k] ||= [0, 0]); p[0] += l; p[1] += n; }); s.motifs.forEach(m => (mo[m] = (mo[m] || 0) + 1)); });
-    const avg = Object.keys(L.PHASE).filter(k => ph[k]).map(k => [L.PHASE[k], ph[k][0] / ph[k][1]]), mx = Math.max(...avg.map(a => a[1]), 0.1);
-    const ms = Object.entries(mo).sort((a, b) => b[1] - a[1]).slice(0, 5), word = `${done.length} analysierte${done.length === 1 ? ' Partie' : ' Partien'}`;
-    t += `<div class="bars"><h3>Verlorene Gewinnchance pro Zug (${word})</h3>${avg.map(([k, v]) => `<div><span>${k}</span><u><i class="h" style="width:${(v / mx) * 100}%"></i></u><span>${v.toFixed(1).replace('.', ',')} %</span></div>`).join('')}</div>`;
-    if (ms.length) t += `<div class="bars"><h3>Übersehen (${word})</h3>${ms.map(([k, n]) => `<div><span>${L.MOTIF[k][0].toUpperCase() + L.MOTIF[k].slice(1)}</span><u><i class="h" style="width:${(n / ms[0][1]) * 100}%"></i></u><span>${n}-mal</span></div>`).join('')}</div>`;
-  }
   $('trend').innerHTML = t;
   const open5 = games.filter(g => !results[g.id]).length;
-  $('lib-tools').innerHTML = (batch ? `<span>${esc(batch)}</span><button data-act="stop">Anhalten</button>` : open5 ? `<button class="main" data-act="batch">${Math.min(5, open5) === 1 ? 'Letzte offene Partie' : `Nächste ${Math.min(5, open5)} Partien`} analysieren</button>` : '')
+  $('lib-tools').innerHTML = (batch ? `<span>${esc(batch)}</span><button data-act="stop">Anhalten</button>` : open5 ? `<button data-act="batch">${Math.min(5, open5) === 1 ? 'Letzte offene Partie' : `Nächste ${Math.min(5, open5)} Partien`} analysieren</button>` : '')
     + (months.length || pending.length ? '<button data-act="older">Ältere Partien laden</button>' : '') + `<span>${games.length} ${games.length === 1 ? 'Partie' : 'Partien'}</span>`;
   $('games').innerHTML = games.slice(0, shown).map(g => {
     const c = colorIn(g), o = outcome(g), s = stats(g), d = g.date.split('.').reverse().join('.');
     return `<li><button data-id="${g.id}" ${g.id === G?.id ? 'aria-current="true"' : ''}><span>${esc(d)}</span><div>${c ? 'gegen ' + esc(c === 'w' ? g.black : g.white) : esc(g.white) + ' – ' + esc(g.black)}</div><span>${esc(g.opening)}${s && c && s.acc[c] != null ? `. Genauigkeit ${Math.round(s.acc[c])} %${s.elo ? `, etwa ${s.elo}\u00a0Elo` : ''}` : ''}</span><div class="${o}">${RESULT[o] || esc(g.result)}</div></button></li>`;
-  }).join('') + (games.length > shown ? '<li><button data-more="1">Mehr anzeigen</button></li>' : '');
+  }).join('') + (games.length > shown ? '<li><button data-more="1"><strong>Mehr anzeigen</strong></button></li>' : '');
 }
 $('games').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.more) { shown += 25; return drawLibrary(); } const g = games.find(x => x.id === b.dataset.id); if (g) open(g.id, g.pgn); });
 $('lib-tools').addEventListener('click', async e => {
   const act = e.target.closest('button')?.dataset.act;
   if (act === 'sample') open('sample', SAMPLE);
   if (act === 'older') { e.target.disabled = true; try { await loadMore(job, 25); } catch { note('Ältere Partien konnten nicht geladen werden.'); } drawLibrary(); }
-  if (act === 'stop') { run++; engine.clear(); batch = null; if (G && !complete()) analyse(); drawLibrary(); }
-  if (act === 'batch') {
-    if (G && !complete()) return note('Bitte warte kurz, bis die geöffnete Partie fertig analysiert ist.');
-    const todo = games.filter(g => !results[g.id]).slice(0, 5), my = ++run;
-    try {
-      for (const [k, g] of todo.entries()) {
-        batch = `Partie ${k + 1} von ${todo.length} wird analysiert …`; drawLibrary();
-        const game = L.parseGame(g.pgn);
-        const ev = await Promise.all(game.fens.map((f, i) => engine.analyse(game.start, uci(game, i), f, Math.min(nodes, 150000))));
-        if (my !== run) return;
-        save(g.id, ev);
-      }
-    } catch { if (my !== run) return; }
-    batch = null; drawLibrary();
-  }
+  if (act === 'stop') stopBatch();
+  if (act === 'batch') { todo = games.filter(g => !results[g.id]).slice(0, 5); runBatch(); }
 });
+// Partien im Hintergrund auswerten, neueste zuerst. Öffnet man dabei eine neue Partie, hat sie Vorrang
+const drawBatch = () => { if (view === 'review') review.draw(); else if (view === 'home') drawLibrary(); };
+function stopBatch() { run++; todo = []; engine.clear(); batch = null; if (G && !complete()) analyse(); drawBatch(); }
+async function runBatch() {
+  todo = todo.filter(g => !results[g.id] && !(g.id === G?.id && !complete()));
+  const my = ++run, all = todo.length; let lock;
+  try { lock = await navigator.wakeLock?.request('screen'); } catch { /* Bildschirm darf ausgehen */ }
+  try {
+    await engine.ready;
+    while (my === run && todo.length) {
+      const g = todo[0], game = L.parseGame(g.pgn), at = all - todo.length + 1; let k = 0;
+      batch = `Partie ${at} von ${all} wird ausgewertet …`; drawBatch();
+      const ev = await Promise.all(game.fens.map((f, i) => engine.analyse(game.start, uci(game, i), f, Math.min(nodes, 150000)).then(e => {
+        if (my === run) review.progress(`Partie ${at} von ${all}: ${++k} von ${game.fens.length} Stellungen geprüft`);
+        return e;
+      })));
+      if (my !== run) break;
+      save(g.id, ev); todo = todo.filter(x => x !== g);
+    }
+  } catch { if (my === run) { todo = []; if (engine.failed) note('Stockfish konnte in diesem Browser nicht starten. Bitte lade die Seite neu.'); } }
+  lock?.release().catch(() => {});
+  if (my !== run) return;
+  batch = null; drawBatch();
+}
 
 /* ---------- Start ---------- */
 const start = async () => {
   try { const list = window.OPENINGS || await (await fetch('openings.json')).json(); book = new Map(list.map(([k, ...v]) => [k, v])); } catch { /* ohne Eröffnungsnamen weiter */ }
   const last = store.get('open', null);
   if (location.hash.startsWith('#lernen')) learn.route(location.hash);
+  else if (location.hash === '#analyse') show('review');
   else if (location.hash === '#partie' && last?.pgn) open(last.id, last.pgn, false); else show('home');
   if (name) fetchPlayer(name, true);
 };

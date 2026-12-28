@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="BlunderBuddy">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body data-view="home">
 <header>
@@ -74,7 +74,23 @@
   <ol id="lessons"></ol>
 </section>
 
-<section id="teach">
+<section id="library">
+  <div class="lib-head"><h2 id="lib-title">Deine Partien</h2><button id="review-top" class="main" hidden>Fehleranalyse</button></div>
+  <ul id="games"></ul>
+  <div class="row" id="lib-tools"></div>
+</section>
+
+<section id="insight" class="band">
+  <div>
+    <h2>Analyse deiner Fehler</h2>
+    <p id="review-text"></p>
+  </div>
+  <button id="review-open" class="main">Analyse öffnen</button>
+</section>
+
+<section id="trend" aria-label="Eröffnungsbilanz"></section>
+
+<section id="teach" class="band">
   <div>
     <h2>Eröffnungen lernen</h2>
     <p id="teach-text"></p>
@@ -82,16 +98,11 @@
   <button id="teach-open" class="main">Eröffnungen ansehen</button>
 </section>
 
+<section id="review" aria-label="Analyse deiner häufigsten Fehler"></section>
+
 <section id="learn" aria-label="Eröffnungen lernen"></section>
 
-<section id="library">
-  <h2 id="lib-title">Deine Partien</h2>
-  <div id="trend"></div>
-  <div class="row" id="lib-tools"></div>
-  <ul id="games"></ul>
-</section>
-
 <footer>Analyse mit <a href="https://github.com/nmrugg/stockfish.js">Stockfish 19</a> (GPLv3), direkt auf deinem Gerät. Eröffnungsnamen von <a href="https://github.com/lichess-org/chess-openings">Lichess</a>, Regeln von <a href="https://github.com/jhlywa/chess.js">chess.js</a>, Figuren von Colin M. L. Burnett (GPLv2+). Genauigkeit nach der Lichess-Formel, die Werte weichen von Chess.com ab. Die Elo pro Partie ist eine Schätzung von BlunderBuddy.</footer>
-<script type="module" src="app.js?v=8"></script>
+<script type="module" src="app.js?v=9"></script>
 </body>
 </html>
